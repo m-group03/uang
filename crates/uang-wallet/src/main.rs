@@ -8,8 +8,7 @@ use std::process::ExitCode;
 use uang_consensus::ChainParams;
 use uang_core::format_amount;
 use uang_crypto::{MasterSeed, SigAlg};
-use uang_wallet::keystore::{self, Cost};
-use uang_wallet::{builder::Unsigned, files, mnemonic, watch::WatchList, Signer, RECEIVE};
+use uang_wallet::{builder::Unsigned, files, mnemonic, Signer, RECEIVE};
 use zeroize::Zeroizing;
 
 const HELP: &str = "\
@@ -93,18 +92,11 @@ fn run() -> Res<()> {
         "create" | "restore" => {
             let path = PathBuf::from(c.need("--wallet")?);
             c.done()?;
-            for p in [path.clone(), list_path(&path)] {
-                if p.exists() {
-                    return Err(format!("{} sudah ada dan tidak akan ditimpa", p.display()).into());
-                }
-            }
+            files::check_absent(&path)?;
             let seed = if cmd == "create" { MasterSeed::generate()? } else { mnemonic::decode(&secret_line("Frasa 24 kata: ")?)? };
             let password = pass.new_password()?;
-            files::write_new(&path, &keystore::seal(&seed, &password, &c.params.genesis_hash, Cost::DEFAULT)?)?;
             println!("Membuat daftar alamat...");
-            let signer = Signer::new(seed);
-            let list = WatchList::generate(&signer, 200, 10);
-            files::write_new(&list_path(&path), list.to_text(c.params.name, c.params.hrp).as_bytes())?;
+            let (signer, list) = files::create(&c.params, &path, seed, &password)?;
             println!("Wallet tersimpan di {}", path.display());
             let first = list.account(SigAlg::MlDsa65, RECEIVE).next().expect("daftar tidak kosong").1;
             println!("Alamat pertama: {}", first.encode(c.params.hrp));
@@ -124,7 +116,7 @@ fn run() -> Res<()> {
         "verify" => {
             let path = PathBuf::from(c.need("--wallet")?);
             c.done()?;
-            let list = load_list(&c.params, &path)?;
+            let list = files::load_list(&c.params, &path)?;
             if !list.verify(&unlock(&c.params, &path, &pass)?) {
                 return Err("daftar alamat TIDAK berasal dari seed ini. Jangan dipakai untuk menerima dana.".into());
             }
@@ -135,12 +127,7 @@ fn run() -> Res<()> {
             let path = PathBuf::from(c.need("--wallet")?);
             let count: u32 = c.need("--count")?.parse()?;
             c.done()?;
-            let old = load_list(&c.params, &path)?.account(SigAlg::MlDsa65, RECEIVE).count() as u32;
-            if count <= old || count > 100_000 {
-                return Err(format!("--count harus lebih dari {old} dan paling banyak 100000").into());
-            }
-            let list = WatchList::generate(&unlock(&c.params, &path, &pass)?, count, (count / 20).max(10));
-            files::replace(&list_path(&path), list.to_text(c.params.name, c.params.hrp).as_bytes())?;
+            files::extend(&c.params, &path, &unlock(&c.params, &path, &pass)?, count)?;
             println!("Daftar alamat kini {count} per akun.");
             Ok(())
         }
@@ -167,19 +154,8 @@ fn run() -> Res<()> {
     }
 }
 
-fn list_path(wallet: &Path) -> PathBuf {
-    let mut s = wallet.as_os_str().to_owned();
-    s.push(".alamat");
-    s.into()
-}
-fn load_list(p: &ChainParams, wallet: &Path) -> Res<WatchList> {
-    let path = list_path(wallet);
-    let s = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(WatchList::from_text(&s, p.name, p.hrp)?)
-}
 fn unlock(p: &ChainParams, wallet: &Path, pass: &Password) -> Res<Signer> {
-    let raw = std::fs::read(wallet).map_err(|e| format!("{}: {e}", wallet.display()))?;
-    Ok(Signer::new(keystore::open(&raw, &pass.ask("Kata sandi wallet: ")?, &p.genesis_hash)?))
+    Ok(files::unlock(p, wallet, &pass.ask("Kata sandi wallet: ")?)?)
 }
 
 struct Password(Option<PathBuf>);

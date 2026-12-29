@@ -1,17 +1,18 @@
 //! Perintah yang membutuhkan rantai. Wallet memakai node penuh milik pengguna, di dalam proses
 //! ini atau lewat RPC lokal: tidak ada pihak lain yang tahu alamatnya atau bisa memalsukan saldo.
 
-use crate::{confirm, load_list, unlock, Ctx, Password, Res};
+use crate::{confirm, unlock, Ctx, Password, Res};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use serde_json::json;
-use uang_core::{amount::parse_amount, format_amount, Block, Encode, Hash256, Transaction};
+use uang_core::{amount::parse_amount, format_amount, Encode, Transaction};
 use uang_crypto::{hex, Address, SigAlg};
 use uang_network::{cli, NetConfig, Network};
 use uang_node::Node;
-use uang_rpc::{client::from_hex, Client};
+use uang_rpc::Client;
 use uang_wallet::builder::{build, Amount, MIN_FEE_RATE};
-use uang_wallet::{files, ledger::Ledger, watch::WatchList, CHANGE, RECEIVE};
+use uang_wallet::{files, ledger::Ledger, sync::Scanner, watch::WatchList, RECEIVE};
 
 enum Options {
     Remote(PathBuf),
@@ -34,7 +35,7 @@ pub fn run(cmd: &str, mut c: Ctx, pass: &Password) -> Res<()> {
         return broadcast(&connect(&c, opts)?, tx);
     }
     let wallet = PathBuf::from(c.need("--wallet")?);
-    let list = load_list(&c.params, &wallet)?;
+    let list = Arc::new(files::load_list(&c.params, &wallet)?);
     let alg = match c.take("--alg")?.as_deref() {
         None | Some("mldsa65") => SigAlg::MlDsa65,
         Some("slhdsa128s") => SigAlg::SlhDsaShake128s,
@@ -53,10 +54,7 @@ pub fn run(cmd: &str, mut c: Ctx, pass: &Password) -> Res<()> {
         let net = connect(&c, opts)?;
         let l = scan(&c, &net, &list)?;
         let coins = l.spendable();
-        // Kembalian memakai keluarga algoritma yang sama dengan koin yang dibelanjakan.
-        let slh = !coins.is_empty() && coins.iter().all(|k| k.path.alg == SigAlg::SlhDsaShake128s);
-        let change_alg = if slh { SigAlg::SlhDsaShake128s } else { SigAlg::MlDsa65 };
-        let change = list.first_unused(change_alg, CHANGE, |a| l.is_used(a))?;
+        let change = l.change(&coins)?;
         let u = build(c.params.genesis_hash, &coins, to, amount, change, rate)?;
         if let Some(out) = out {
             files::write_new(&out, files::unsigned_to_text(&u).as_bytes())?;
@@ -121,11 +119,10 @@ fn connect(c: &Ctx, o: Options) -> Res<Source> {
     Ok(Source::Own(Box::new(net)))
 }
 
-fn scan<'a>(c: &Ctx, src: &Source, list: &'a WatchList) -> Res<Ledger<'a>> {
-    let new = || Ledger::new(list, c.params.coinbase_maturity);
+fn scan(c: &Ctx, src: &Source, list: &Arc<WatchList>) -> Res<Ledger> {
     match src {
         Source::Own(net) => net.with_node(|n| {
-            let mut l = new();
+            let mut l = Ledger::new(list.clone(), c.params.coinbase_maturity);
             for h in 0..=n.chain.height() {
                 let hash = n.chain.hash_at(h).ok_or("rantai tidak lengkap")?;
                 l.apply_block(&n.chain.block(&hash)?.ok_or("blok hilang")?);
@@ -134,43 +131,11 @@ fn scan<'a>(c: &Ctx, src: &Source, list: &'a WatchList) -> Res<Ledger<'a>> {
             Ok(l)
         }),
         Source::Remote(r) => {
-            // Reorganisasi di tengah pembacaan memutus sambungan hash; ulangi dari awal.
-            for _ in 0..5 {
-                let mut l = new();
-                if scan_remote(r, &mut l)? {
-                    return Ok(l);
-                }
-            }
-            Err("rantai terus berubah; coba lagi".into())
+            let mut s = Scanner::new(list.clone(), c.params.coinbase_maturity);
+            s.update(r, |_| true)?;
+            Ok(s.view(r)?)
         }
     }
-}
-
-/// `false` bila blok yang diterima tidak membentuk satu rantai utuh sampai ujung.
-fn scan_remote(r: &Client, l: &mut Ledger) -> Res<bool> {
-    let (mut next, mut last) = (0u32, Hash256::ZERO);
-    loop {
-        let v = r.call("getblocks", json!({ "from": next }))?;
-        for raw in v["blocks"].as_array().ok_or("jawaban node tidak sah")? {
-            let b: Block = from_hex(raw)?;
-            if b.header.height != next || (next > 0 && b.header.prev != last) {
-                return Ok(false);
-            }
-            last = b.hash();
-            next += 1;
-            l.apply_block(&b);
-        }
-        if v["tip"] == last.to_string() {
-            break;
-        }
-        if v["blocks"].as_array().is_some_and(Vec::is_empty) {
-            return Ok(false);
-        }
-    }
-    for raw in r.call("getmempool", json!({ "raw": true }))?.as_array().ok_or("jawaban node tidak sah")? {
-        l.apply_pending(&from_hex(raw)?);
-    }
-    Ok(true)
 }
 
 /// Serahkan ke node, lalu tunggu sampai ada peer yang menyimpannya di mempool.

@@ -11,6 +11,7 @@ members = [
     "crates/uang-explorer",
     "crates/uang-miner",
     "crates/uang-wallet",
+    "crates/uang-app",
     "tests",
 ]
 

@@ -1,10 +1,12 @@
-//! Wallet UANG. Pustaka ini tidak menyentuh jaringan; kunci rahasia hanya ada di [`Signer`].
+//! Wallet UANG. Hanya modul `sync` (fitur `online`) yang berbicara dengan node; kunci rahasia hanya ada di [`Signer`].
 
 pub mod builder;
 pub mod files;
 pub mod keystore;
 pub mod ledger;
 pub mod mnemonic;
+#[cfg(feature = "online")]
+pub mod sync;
 pub mod watch;
 
 use std::collections::HashMap;
@@ -30,6 +32,7 @@ pub enum WalletError {
     FeeTooHigh { fee: u64, limit: u64 },
     NeedMoreAddresses,
     Crypto(String),
+    Io(String),
 }
 impl std::fmt::Display for WalletError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -45,7 +48,7 @@ impl std::fmt::Display for WalletError {
             Self::BadAmount => write!(f, "jumlah tidak sah"),
             Self::FeeTooHigh { fee, limit } => write!(f, "biaya {} melebihi batas wajar {}", a(*fee), a(*limit)),
             Self::NeedMoreAddresses => write!(f, "alamat cadangan habis; jalankan perintah extend"),
-            Self::Crypto(m) => write!(f, "{m}"),
+            Self::Crypto(m) | Self::Io(m) => write!(f, "{m}"),
         }
     }
 }

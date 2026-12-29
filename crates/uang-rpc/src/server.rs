@@ -4,7 +4,7 @@
 //! ditolak tiga lapis: token tidak diketahui halaman, header `Origin` ditolak, dan `Host`
 //! harus loopback (menutup DNS rebinding).
 
-use crate::http::{read_head, read_some};
+use crate::http::{loopback_host, read_body, read_head, same, write_private};
 use crate::{api, COOKIE};
 use serde_json::{json, Value};
 use std::io::{self, Write};
@@ -84,21 +84,6 @@ impl Drop for RpcServer {
     }
 }
 
-/// Berkas baru dengan izin 0600 sejak dibuat, lalu dipindahkan ke tempatnya.
-fn write_private(path: &Path, text: &str) -> io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    let _ = std::fs::remove_file(&tmp);
-    let mut o = std::fs::OpenOptions::new();
-    o.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        o.mode(0o600);
-    }
-    o.open(&tmp)?.write_all(text.as_bytes())?;
-    std::fs::rename(tmp, path)
-}
-
 fn accept(l: &TcpListener, s: &Arc<Shared>) {
     while !s.stop.load(SeqCst) {
         let Ok((stream, _)) = l.accept() else {
@@ -127,15 +112,6 @@ fn respond(s: &mut TcpStream, status: &str, body: &Value) -> io::Result<()> {
     s.flush()
 }
 
-fn loopback_host(h: &str) -> bool {
-    let name = h.rsplit_once(':').filter(|(_, p)| p.bytes().all(|c| c.is_ascii_digit())).map_or(h, |x| x.0);
-    name == "localhost" || name.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok_and(|i| i.is_loopback())
-}
-/// Bandingkan tanpa berhenti di perbedaan pertama.
-fn same(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0, |x, (a, b)| x | (a ^ b)) == 0
-}
-
 fn serve(mut s: TcpStream, shared: &Shared, busy: bool) -> io::Result<()> {
     s.set_write_timeout(Some(READ_LIMIT))?;
     let deny = |s: &mut TcpStream, status: &str| respond(s, status, &json!({ "error": status }));
@@ -154,18 +130,8 @@ fn serve(mut s: TcpStream, shared: &Shared, busy: bool) -> io::Result<()> {
     if !r.line.starts_with("POST / HTTP/1.") {
         return deny(&mut s, "405 Method Not Allowed");
     }
-    // Tanpa Content-Length (misalnya chunked) ditolak, supaya batas isi selalu diketahui.
-    let Some(len) = r.header("content-length").and_then(|v| v.parse::<usize>().ok()) else {
-        return deny(&mut s, "411 Length Required");
-    };
-    if len > MAX_BODY || r.rest.len() > len {
-        return deny(&mut s, "413 Content Too Large");
-    }
-    while r.rest.len() < len {
-        let mut b = [0u8; 16 * 1024];
-        let want = b.len().min(len - r.rest.len());
-        let n = read_some(&mut s, &mut b[..want], end)?;
-        r.rest.extend_from_slice(&b[..n]);
+    if let Err(status) = read_body(&mut s, &mut r, MAX_BODY, end)? {
+        return deny(&mut s, status);
     }
     let fail = |id: &Value, code: i32, m: &str| json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": m } });
     let Ok(q) = serde_json::from_slice::<Value>(&r.rest) else {

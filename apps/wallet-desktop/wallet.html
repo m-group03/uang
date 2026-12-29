@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wallet UANG</title>
+<link rel="icon" href="/ikon.svg">
+<link rel="stylesheet" href="/dasar.css">
+<link rel="stylesheet" href="/gaya.css">
+<script type="module" src="/wallet.js"></script>
+<header>
+  <a class="merek" href="/">UANG <span>wallet</span></a>
+  <nav><a href="/">Wallet</a><a href="/menambang">Menambang</a></nav>
+  <span id="simpul" role="status"></span>
+</header>
+<div id="kabar" role="alert" hidden></div>
+
+<main id="mulai" hidden>
+  <h1>Belum ada wallet di komputer ini</h1>
+  <p class="judul">Kunci dibuat dan disimpan terenkripsi di komputer ini. Tidak ada yang bisa memulihkannya selain Anda.</p>
+  <div class="kolom">
+    <section>
+      <h2>Buat wallet baru</h2>
+      <form id="f-buat" autocomplete="off">
+        <label>Kata sandi, minimal 8 karakter<input id="sandi1" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>Ulangi kata sandi<input id="sandi2" type="password" autocomplete="new-password" required></label>
+        <p class="salah" role="alert"></p>
+        <button data-sibuk="Membuat wallet…">Buat wallet</button>
+      </form>
+    </section>
+    <section>
+      <h2>Pulihkan dari frasa</h2>
+      <form id="f-pulih" autocomplete="off">
+        <label>Frasa pemulihan, 24 kata<textarea id="frasa-lama" rows="4" autocomplete="off" autocapitalize="none" spellcheck="false" required></textarea></label>
+        <label>Kata sandi baru untuk komputer ini<input id="sandi3" type="password" autocomplete="new-password" minlength="8" required></label>
+        <p class="salah" role="alert"></p>
+        <button class="lain" data-sibuk="Memulihkan…">Pulihkan wallet</button>
+      </form>
+    </section>
+  </div>
+</main>
+
+<main id="perbaiki" hidden>
+  <h1>Daftar alamat hilang</h1>
+  <p class="judul">Berkas wallet Anda utuh. Masukkan kata sandi untuk membuat ulang daftar alamatnya.</p>
+  <form id="f-perbaiki">
+    <label>Kata sandi wallet<input id="sandi5" type="password" autocomplete="current-password" required></label>
+    <p class="salah" role="alert"></p>
+    <button data-sibuk="Membuat alamat…">Buat ulang daftar</button>
+  </form>
+</main>
+
+<main id="frasa" hidden>
+  <h1>Tulis 24 kata ini di kertas</h1>
+  <p class="judul">Siapa pun yang membacanya bisa mengambil semua koin Anda. Bila komputer ini rusak dan kata ini hilang, koin tidak bisa dipulihkan. Jangan difoto.</p>
+  <ol id="kata"></ol>
+  <form id="f-cocok" autocomplete="off">
+    <div class="baris" id="ujian"></div>
+    <p class="salah" role="alert"></p>
+    <button>Saya sudah menulisnya</button>
+  </form>
+  <button id="tutup-frasa" type="button" hidden>Sembunyikan frasa</button>
+</main>
+
+<div id="dompet" hidden>
+  <section class="pita">
+    <div><p>Saldo</p><p class="besar"><span id="total">0</span> <small>UANG</small></p><p id="pindai" role="status"></p></div>
+    <dl>
+      <div><dt>Bisa dipakai</dt><dd id="bisa"></dd></div>
+      <div><dt>Hadiah mining, belum matang</dt><dd id="mentah"></dd></div>
+      <div><dt>Menunggu masuk blok</dt><dd id="tunggu"></dd></div>
+    </dl>
+  </section>
+  <main>
+    <div class="kolom">
+      <section>
+        <h2>Kirim</h2>
+        <form id="f-kirim" autocomplete="off">
+          <label>Alamat tujuan<input id="ke" autocapitalize="none" spellcheck="false" required></label>
+          <div class="baris">
+            <label>Jumlah UANG<input id="jumlah" inputmode="decimal" placeholder="0,5" required></label>
+            <button type="button" class="lain" id="semua">Kirim semua</button>
+          </div>
+          <label>Biaya jaringan<select id="tarif"><option value="10">Biasa</option><option value="30">Didahulukan, 3 kali lipat</option></select></label>
+          <p class="salah" role="alert"></p>
+          <button data-sibuk="Menyusun…">Periksa kiriman</button>
+        </form>
+        <p id="terkirim" role="status" hidden></p>
+      </section>
+      <section>
+        <h2>Terima</h2>
+        <p id="alamat" class="alamat"></p>
+        <button id="salin" type="button">Salin alamat</button>
+        <fieldset class="pilihan">
+          <legend>Jenis tanda tangan</legend>
+          <label><input type="radio" name="alg" value="mldsa65" checked>ML-DSA</label>
+          <label><input type="radio" name="alg" value="slhdsa128s">SLH-DSA, cadangan berbasis hash</label>
+        </fieldset>
+        <p class="catatan">Alamat berganti sendiri setelah dipakai. Alamat lama tetap berlaku.</p>
+        <form id="f-tambah" hidden>
+          <p>Alamat cadangan hampir habis. Tambah 200 lagi sebelum menerima lebih banyak.</p>
+          <label>Kata sandi wallet<input id="sandi6" type="password" autocomplete="current-password" required></label>
+          <p class="salah" role="alert"></p>
+          <button data-sibuk="Membuat alamat…">Tambah alamat</button>
+        </form>
+      </section>
+    </div>
+    <section>
+      <h2>Riwayat</h2>
+      <table id="t-riwayat"><thead><tr><th>Waktu</th><th>Status</th><th>Transaksi</th><th>Perubahan</th></tr></thead><tbody id="riwayat"></tbody></table>
+      <p id="kosong" class="kosong">Belum ada transaksi.</p>
+      <p id="lebih" class="catatan" hidden></p>
+      <button id="buka-riwayat" type="button" class="lain" hidden>Tampilkan lebih banyak</button>
+    </section>
+    <section>
+      <h2>Cadangan</h2>
+      <p>Frasa 24 kata adalah satu-satunya cadangan yang Anda perlukan.</p>
+      <button id="lihat-frasa" type="button" class="lain">Tampilkan frasa</button>
+      <p class="catatan">Berkas wallet: <span id="berkas" class="kode"></span></p>
+    </section>
+  </main>
+</div>
+
+<dialog id="d-kirim" aria-labelledby="j-kirim">
+  <h2 id="j-kirim">Kirim <span id="k-jumlah"></span> UANG?</h2>
+  <form id="f-pasti">
+    <dl>
+      <div><dt>Ke alamat</dt><dd id="k-ke" class="kode"></dd></div>
+      <div><dt>Biaya jaringan</dt><dd id="k-biaya"></dd></div>
+      <div><dt>Total keluar dari wallet</dt><dd id="k-total"></dd></div>
+    </dl>
+    <p id="k-sendiri" hidden>Alamat ini milik wallet Anda sendiri.</p>
+    <p class="catatan">Kiriman tidak bisa dibatalkan. Cocokkan alamatnya dengan sumber aslinya.</p>
+    <label>Kata sandi wallet<input id="sandi4" type="password" autocomplete="current-password" required></label>
+    <p class="salah" role="alert"></p>
+    <div class="baris"><button data-sibuk="Mengirim…">Kirim</button><button type="button" class="lain" data-tutup>Batal</button></div>
+  </form>
+</dialog>
+
+<dialog id="d-frasa" aria-labelledby="j-frasa">
+  <h2 id="j-frasa">Tampilkan frasa pemulihan</h2>
+  <form id="f-frasa">
+    <p class="catatan">Pastikan tidak ada orang atau kamera yang melihat layar.</p>
+    <label>Kata sandi wallet<input id="sandi7" type="password" autocomplete="current-password" required></label>
+    <p class="salah" role="alert"></p>
+    <div class="baris"><button data-sibuk="Membuka…">Tampilkan</button><button type="button" class="lain" data-tutup>Batal</button></div>
+  </form>
+</dialog>
+</html>

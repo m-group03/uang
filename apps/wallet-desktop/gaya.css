@@ -1,0 +1,33 @@
+header nav a[aria-current]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px;text-decoration-color:var(--api)}
+#simpul{margin-inline-start:auto;color:#c9ccd1;font-size:14px}
+[hidden]{display:none!important}
+.pita{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.pita .besar{color:#fff;font-size:clamp(40px,7vw,92px);overflow-wrap:anywhere}
+.pita .besar small{font-size:.32em;letter-spacing:0;color:#c9ccd1;font-weight:400}
+.pita dl{grid-template-columns:minmax(0,1fr)}.pita dl div{border-color:#3a3d42;display:flex;justify-content:space-between;gap:16px;align-items:baseline}
+.pita dt{color:#c9ccd1}.pita dd{font-size:17px;text-align:end}
+#kabar{padding:12px max(5vw,16px);background:var(--api);color:#111214}
+.kolom{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px 6vw}
+.kolom h2{margin-top:0}
+main form{display:grid;gap:16px;margin:0;max-width:620px}
+label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
+main input,main textarea,main select,dialog input{width:100%;height:48px;padding:0 14px;font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--mute);border-radius:6px}
+main textarea{height:auto;padding:12px 14px;resize:vertical;line-height:1.5}
+main button,main form button,dialog button{height:48px;border-radius:6px;justify-self:start;padding-inline:24px}
+button.lain{background:transparent;color:var(--ink);border:1px solid var(--mute)}
+button:disabled{opacity:.5;cursor:default}
+.baris{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.baris label{flex:1 1 160px}
+.salah{color:var(--keluar);margin:0}.salah:empty{display:none}
+.alamat{font:500 18px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;overflow-wrap:anywhere;margin:0 0 16px;user-select:all}
+.pilihan{display:flex;gap:4px 20px;border:0;padding:0;margin:20px 0 0;flex-wrap:wrap}.pilihan legend{font-size:14px;color:var(--mute);padding:0}
+.pilihan label{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:16px}.pilihan input{width:20px;height:20px;accent-color:var(--api)}
+#frasa ol{columns:2;column-gap:32px;font:500 18px/2 ui-monospace,"SF Mono",Menlo,Consolas,monospace;padding-inline-start:2.4em;margin:16px 0;max-width:520px}
+#frasa li::marker{color:var(--mute);font-size:14px}
+dialog{border:0;border-radius:10px;padding:clamp(20px,4vw,36px);width:min(560px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0009}dialog h2{margin:0 0 16px}dialog form{display:grid;gap:16px;max-width:none;margin:0}
+dialog p{margin:0}dialog dl{grid-template-columns:minmax(0,1fr)}
+main>section,main>.kolom+section{margin-top:44px}
+td small{display:block}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--api)}
+#laju svg{height:clamp(120px,18vw,200px)}#laju path{fill:var(--api)}
+@media(max-width:760px){.pita{grid-template-columns:minmax(0,1fr)}#simpul{margin:0;flex-basis:100%}}

@@ -19,15 +19,27 @@ pub struct WatchList {
 impl WatchList {
     /// Buat `count` alamat per akun untuk ML-DSA-65, dan `slh_count` untuk SLH-DSA (lebih lambat).
     pub fn generate(s: &Signer, count: u32, slh_count: u32) -> Self {
-        let mut v = vec![];
+        let mut paths = vec![];
         for (alg, n) in [(SigAlg::MlDsa65, count), (SigAlg::SlhDsaShake128s, slh_count)] {
             for account in [RECEIVE, CHANGE] {
-                v.extend((0..n).map(|index| {
-                    let p = KeyPath { alg, account, index };
-                    (p, s.address(p))
-                }));
+                paths.extend((0..n).map(|index| KeyPath { alg, account, index }));
             }
         }
+        // Setiap thread mengambil jalur berselang, supaya SLH-DSA yang lambat terbagi rata.
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+        let mut v = vec![None; paths.len()];
+        std::thread::scope(|t| {
+            let jobs: Vec<_> = (0..threads)
+                .map(|k| {
+                    let paths = &paths;
+                    t.spawn(move || (k..paths.len()).step_by(threads).map(|i| (i, s.address(paths[i]))).collect::<Vec<_>>())
+                })
+                .collect();
+            for (i, l) in jobs.into_iter().flat_map(|j| j.join().expect("thread alamat")) {
+                v[i] = Some((paths[i], l));
+            }
+        });
+        let v = v.into_iter().map(|x| x.expect("setiap jalur dikerjakan")).collect();
         Self::from_entries(v)
     }
     fn from_entries(entries: Vec<(KeyPath, Lock)>) -> Self {

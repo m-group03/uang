@@ -11,7 +11,8 @@ uang-crypto      tanda tangan, hash, kunci, alamat          (ada)
                        └─ uang-network  P2P                   (ada)
                             └─ uang-rpc    API, daemon uang-node (ada)
                                  ├─ uang-miner    mining solo (ada)
-                                 └─ uang-explorer explorer web (ada)
+                                 ├─ uang-explorer explorer web (ada)
+                                 └─ uang-app      wallet dan mining desktop (ada)
 uang-wallet      inti hanya bergantung pada crypto dan core   (ada)
 ```
 
@@ -63,12 +64,13 @@ Ditunda: blok ringkas. Tanda tangan ML-DSA membuat blok penuh sampai 2 MB dikiri
 | `watch.rs` | Daftar alamat tanpa rahasia |
 | `ledger.rs` | Saldo dan riwayat dari blok yang divalidasi node sendiri |
 | `builder.rs` | Pemilihan koin, biaya, kembalian, transaksi belum bertanda tangan |
-| `files.rs` | Berkas pemindah transaksi antar perangkat |
+| `files.rs` | Berkas wallet di disk dan pemindah transaksi antar perangkat |
+| `sync.rs` | Pemindaian bertahap lewat RPC, dengan titik pulih untuk reorganisasi |
 | `online.rs` | Perintah jaringan; tidak ikut dibangun dengan `--no-default-features` |
 
 ML-DSA dan SLH-DSA tidak mengenal turunan kunci publik seperti xpub Bitcoin. Karena itu 200 alamat dibuat di muka, dan perangkat online hanya memegang daftarnya. Akibatnya, alamat bisa habis dan harus ditambah dengan `extend` di perangkat yang memegang seed.
 
-Perintah jaringan memakai node milik pengguna: yang sudah berjalan (`--node`, lewat RPC lokal) atau node penuh di dalam proses wallet. Lewat RPC pun wallet mengambil blok mentah dan menghitung saldonya sendiri, jadi daftar alamat tidak pernah dikirim. Kekurangannya, setiap perintah membaca seluruh rantai; pemindaian bertahap menyusul bersama aplikasi grafis.
+Perintah jaringan memakai node milik pengguna: yang sudah berjalan (`--node`, lewat RPC lokal) atau node penuh di dalam proses wallet. Lewat RPC pun wallet mengambil blok mentah dan menghitung saldonya sendiri, jadi daftar alamat tidak pernah dikirim. Kekurangannya, setiap perintah membaca seluruh rantai. Aplikasi desktop hanya melakukannya sekali saat dibuka.
 
 Dukungan hardware wallet bergantung pada perangkat yang mendukung ML-DSA; berkas `prepare` dan `sign` adalah protokol yang dapat mereka pakai.
 
@@ -95,3 +97,14 @@ Node pangkas menyatakan dirinya saat jabat tangan. Peer hanya meminta blok darin
 | `apps/explorer/periksa.js` | Pemeriksa bukti di browser, termasuk SHAKE256, tanpa pustaka |
 
 Explorer tidak punya basis data sendiri, sehingga tidak bisa berbeda dari node yang dibacanya. Saldo alamat berasal dari indeks arsip node, yang berubah dalam transaksi basis data yang sama dengan UTXO dan ikut mundur saat reorganisasi. Pemakaian: [EXPLORER](EXPLORER.md).
+
+## Aplikasi desktop (`uang-app`, `apps/wallet-desktop`, `apps/mining-dashboard`)
+
+| Berkas | Isi |
+|---|---|
+| `main.rs` | Menjalankan node (atau memakai yang sudah ada) dan membuka browser |
+| `server.rs` | Halaman dan panggilan lokal: loopback, token, `Host`, `Origin` |
+| `wallet.rs` | Pemindaian di latar, draf kiriman, tanda tangan |
+| `mining.rs` | Sesi mining yang pulih sendiri, di atas `uang_miner::session` |
+
+Dipilih halaman lokal, bukan toolkit jendela, karena toolkit membawa ratusan dependency ke proses yang membuka kunci. Aplikasi ini tidak menambah satu pun crate pihak ketiga. Harganya: rahasia melewati browser pengguna ([APP](APP.md)).

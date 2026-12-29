@@ -1,6 +1,7 @@
 //! Wallet diuji melawan node sebenarnya: setiap transaksi harus diterima mempool dan blok.
 
 use proptest::prelude::*;
+use std::sync::Arc;
 use uang_core::{Decode, Encode, Lock, COIN};
 use uang_crypto::{address::Hrp, MasterSeed, SigAlg};
 use uang_node::mempool::MempoolError;
@@ -12,16 +13,16 @@ const HRP: Hrp = Hrp("ruang");
 
 struct User {
     signer: Signer,
-    list: WatchList,
+    list: Arc<WatchList>,
 }
 fn user(n: u8) -> User {
     let signer = Signer::new(MasterSeed::from_bytes([n; 32]));
-    let list = WatchList::generate(&signer, 30, 1);
+    let list = Arc::new(WatchList::generate(&signer, 30, 1));
     User { signer, list }
 }
 impl User {
-    fn ledger(&self, net: &mut Net) -> Ledger<'_> {
-        let mut l = Ledger::new(&self.list, net.params().coinbase_maturity);
+    fn ledger(&self, net: &mut Net) -> Ledger {
+        let mut l = Ledger::new(self.list.clone(), net.params().coinbase_maturity);
         for h in 0..=net.node.chain.height() {
             let hash = net.node.chain.hash_at(h).unwrap();
             l.apply_block(&net.node.chain.block(&hash).unwrap().unwrap());
@@ -82,7 +83,7 @@ fn terima_kirim_kembalian_dan_riwayat() {
 fn pulih_dari_frasa_menemukan_semua_dana() {
     let mut net = Net::new();
     let signer = Signer::new(MasterSeed::generate().unwrap());
-    let a = User { list: WatchList::generate(&signer, 30, 1), signer };
+    let a = User { list: Arc::new(WatchList::generate(&signer, 30, 1)), signer };
     for alg in [SigAlg::MlDsa65, SigAlg::SlhDsaShake128s, SigAlg::MlDsa65] {
         let addr = a.receive(&mut net, alg);
         mine_to(&mut net, addr);
@@ -96,7 +97,7 @@ fn pulih_dari_frasa_menemukan_semua_dana() {
     drop(a.signer);
 
     let signer = Signer::new(uang_wallet::mnemonic::decode(&phrase).unwrap());
-    let r = User { list: WatchList::generate(&signer, 30, 1), signer };
+    let r = User { list: Arc::new(WatchList::generate(&signer, 30, 1)), signer };
     assert_eq!(r.ledger(&mut net).balance(), before);
     // Dana hasil pemulihan benar-benar bisa dibelanjakan, termasuk koin SLH-DSA.
     let u = r.prepare(&mut net, key(6).address(), Amount::All).unwrap();
@@ -112,7 +113,7 @@ fn tanda_tangan_offline_ujung_ke_ujung() {
     let offline = user(3);
     let text = offline.list.to_text("regtest", HRP);
     let online = WatchList::from_text(&text, "regtest", HRP).unwrap();
-    assert_eq!(online, offline.list);
+    assert_eq!(online, *offline.list);
     assert!(online.verify(&offline.signer));
     let addr = offline.receive(&mut net, SigAlg::MlDsa65);
     mine_to(&mut net, addr);

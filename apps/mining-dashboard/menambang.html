@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Menambang UANG</title>
+<link rel="icon" href="/ikon.svg">
+<link rel="stylesheet" href="/dasar.css">
+<link rel="stylesheet" href="/gaya.css">
+<script type="module" src="/menambang.js"></script>
+<header>
+  <a class="merek" href="/">UANG <span>wallet</span></a>
+  <nav><a href="/">Wallet</a><a href="/menambang">Menambang</a></nav>
+  <span id="simpul" role="status"></span>
+</header>
+<div id="kabar" role="alert" hidden></div>
+<section class="pita">
+  <div><p>Hashrate</p><p class="besar"><span id="hash">0</span> <small>H/s</small></p><p id="status" role="status"></p></div>
+  <figure id="laju" hidden><svg viewBox="0 0 120 100" preserveAspectRatio="none" role="img" aria-label="Hashrate 10 menit terakhir"><path id="garis"></path></svg><figcaption id="puncak"></figcaption></figure>
+</section>
+<main>
+  <div class="kolom">
+    <section>
+      <h2>Penambang</h2>
+      <form id="f-tambang">
+        <label>Alamat hadiah<input id="hadiah" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Kosongkan untuk memakai wallet ini"></label>
+        <label><span>Prosesor yang dipakai: <output id="n-thread"></output></span><input id="thread" type="range" min="1" max="1" value="1"></label>
+        <p class="salah" role="alert"></p>
+        <button id="tombol" data-sibuk="Sebentar…">Mulai menambang</button>
+      </form>
+      <p class="catatan">Memakai semua prosesor membuat komputer lambat dan panas. Hadiah baru bisa dipakai setelah <span id="matang"></span> blok.</p>
+    </section>
+    <section>
+      <h2>Sesi ini</h2>
+      <dl>
+        <div><dt>Blok ditemukan</dt><dd id="ketemu"></dd></div>
+        <div><dt>Hadiah</dt><dd id="dapat"></dd></div>
+        <div><dt>Kalah cepat dari penambang lain</dt><dd id="kalah"></dd></div>
+        <div><dt>Perkiraan waktu per blok dengan hashrate ini</dt><dd id="waktu"></dd></div>
+        <div><dt>Difficulty</dt><dd id="sulit"></dd></div>
+      </dl>
+    </section>
+  </div>
+  <section>
+    <h2>Blok yang ditemukan</h2>
+    <table id="t-blok" hidden><thead><tr><th>Waktu</th><th>Tinggi</th><th>Hash</th><th>Hadiah</th></tr></thead><tbody id="blok"></tbody></table>
+    <p id="kosong" class="kosong">Belum ada. Menemukan blok adalah undian: bisa jauh lebih cepat atau lebih lama dari perkiraan.</p>
+  </section>
+</main>
+</html>

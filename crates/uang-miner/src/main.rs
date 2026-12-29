@@ -4,16 +4,14 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use uang_consensus::{difficulty::relative_difficulty, subsidy::block_subsidy, ChainParams};
-use serde_json::{json, Value};
-use uang_core::{format_amount, Block, Encode};
-use uang_crypto::{address::Hrp, hex, Address, MasterSeed, SigAlg};
+use uang_core::format_amount;
+use uang_miner::session::{self, Remote, Source};
+use uang_crypto::{hex, Address, MasterSeed, SigAlg};
 use uang_network::cli::{net_config, take};
-use uang_network::{discovery::random_u64, NetConfig, Network};
-use uang_rpc::Client;
-use uang_node::{chain_manager::{Accepted, Options}, Node};
+use uang_network::{NetConfig, Network};
+use uang_node::{chain_manager::Options, Node};
 
 const HELP: &str = "\
 uang-miner - penambang solo UANG
@@ -32,10 +30,6 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 fn finish(rest: &[String]) -> Res<()> {
     rest.first().map_or(Ok(()), |a| Err(format!("argumen tidak dikenal: {a}").into()))
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).expect("jam sistem sebelum 1970").as_secs()
 }
 
 fn main() -> ExitCode {
@@ -119,70 +113,6 @@ fn keygen(p: &ChainParams, out: &Path, alg: SigAlg) -> Res<()> {
     Ok(())
 }
 
-/// Asal templat blok: node di dalam proses ini, atau `uang-node` lewat RPC.
-trait Source: Sync {
-    fn template(&self, addr: Address, extra: Vec<u8>) -> Res<Block>;
-    /// `true` bila blok menjadi ujung rantai.
-    fn submit(&self, b: Block) -> Res<bool>;
-    /// Berubah setiap kali ujung rantai berubah.
-    fn sequence(&self) -> u64;
-    fn is_running(&self) -> bool;
-}
-impl Source for Network {
-    fn template(&self, addr: Address, extra: Vec<u8>) -> Res<Block> {
-        Ok(self.with_node(|n| n.block_template(addr, extra, now())))
-    }
-    fn submit(&self, b: Block) -> Res<bool> {
-        Ok(matches!(self.submit_block(b)?, Accepted::Active { .. }))
-    }
-    fn sequence(&self) -> u64 {
-        self.tip_sequence()
-    }
-    fn is_running(&self) -> bool {
-        Network::is_running(self)
-    }
-}
-
-struct Remote {
-    client: Client,
-    hrp: Hrp,
-    /// Dinaikkan pengamat setiap ujung berubah; `u64::MAX` = node tidak menjawab.
-    sequence: Arc<AtomicU64>,
-}
-impl Remote {
-    fn connect(p: &ChainParams, dir: &Path) -> Res<Self> {
-        let client = Client::for_chain(dir, &p.genesis_hash)?;
-        let mut tip = client.call("getinfo", Value::Null)?["tip"].clone();
-        let sequence = Arc::new(AtomicU64::new(0));
-        let (c, s) = (client.clone(), sequence.clone());
-        std::thread::spawn(move || {
-            while let Ok(new) = c.call("waittip", json!({ "tip": tip })) {
-                if new != tip {
-                    tip = new;
-                    s.fetch_add(1, Relaxed);
-                }
-            }
-            s.store(u64::MAX, Relaxed);
-        });
-        Ok(Self { client, hrp: p.hrp, sequence })
-    }
-}
-impl Source for Remote {
-    fn template(&self, addr: Address, extra: Vec<u8>) -> Res<Block> {
-        let v = self.client.call("getblocktemplate", json!({ "address": addr.encode(self.hrp), "extra": hex::encode(&extra) }))?;
-        Ok(uang_rpc::client::from_hex(&v["block"])?)
-    }
-    fn submit(&self, b: Block) -> Res<bool> {
-        Ok(self.client.call("submitblock", json!({ "block": hex::encode(&b.encode()) }))?["result"] == "aktif")
-    }
-    fn sequence(&self) -> u64 {
-        self.sequence.load(Relaxed)
-    }
-    fn is_running(&self) -> bool {
-        self.sequence() != u64::MAX
-    }
-}
-
 fn start(p: &ChainParams, data: &Path, cfg: &NetConfig) -> Res<Network> {
     let node = Node::open(p.clone(), data)?;
     println!("Jaringan {}, tinggi {}", p.name, node.chain.height());
@@ -204,51 +134,20 @@ fn start(p: &ChainParams, data: &Path, cfg: &NetConfig) -> Res<Network> {
 fn mine(p: &ChainParams, net: &dyn Source, addr: Address, blocks: Option<u32>, threads: usize) -> Res<()> {
     println!("Menambang dengan {threads} thread, {} MiB per thread", p.pow.memory_bytes() >> 20);
     let (hashes, start) = (AtomicU64::new(0), Instant::now());
-    let mut found = 0;
-    while blocks.is_none_or(|n| found < n) {
-        if !net.is_running() {
-            return Err("node berhenti".into());
+    session::run(p, net, addr, blocks, threads, &hashes, &AtomicBool::new(false), &mut |b| {
+        if !b.active {
+            return println!("Blok {} kalah cepat dari blok lain", b.header.height);
         }
-        let tip = net.sequence();
-        // Penanda acak: dua mesin dengan alamat sama tidak mengulang pencarian yang persis sama.
-        let extra = random_u64().to_le_bytes().to_vec();
-        let mut b = net.template(addr, extra)?;
-        let stop = AtomicBool::new(false);
-        // Ganti templat setiap 30 detik (stempel waktu, transaksi baru) atau begitu ada blok baru.
-        let solved = std::thread::scope(|s| {
-            let (tx, rx) = std::sync::mpsc::channel::<()>();
-            let stop = &stop;
-            s.spawn(move || {
-                let end = Instant::now() + Duration::from_secs(30);
-                while rx.recv_timeout(Duration::from_millis(50)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
-                    if Instant::now() > end || net.sequence() != tip || !net.is_running() {
-                        return stop.store(true, Relaxed);
-                    }
-                }
-            });
-            let r = uang_miner::mine(p.pow, &b.header, threads, stop, &hashes);
-            drop(tx);
-            r
-        });
-        let Some(header) = solved else { continue };
-        b.header = header;
-        let value: u64 = b.transactions[0].outputs.iter().map(|o| o.value).sum();
-        let hash = b.hash();
-        if !net.submit(b)? {
-            println!("Blok {} kalah cepat dari blok lain", header.height);
-            continue;
-        }
-        found += 1;
         println!(
             "Blok {} | {:.16}... | difficulty {:.2} | {:.0} H/s | hadiah {} (subsidi {})",
-            header.height,
-            hash.to_string(),
-            relative_difficulty(p, header.bits),
+            b.header.height,
+            b.header.hash().to_string(),
+            relative_difficulty(p, b.header.bits),
             hashes.load(Relaxed) as f64 / start.elapsed().as_secs_f64(),
-            format_amount(value),
-            format_amount(block_subsidy(p, header.height)),
+            format_amount(b.reward),
+            format_amount(block_subsidy(p, b.header.height)),
         );
-    }
+    })?;
     Ok(())
 }
 

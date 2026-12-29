@@ -1,5 +1,7 @@
 //! Penambang CPU multi-thread. Tidak membutuhkan pool.
 
+pub mod session;
+
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use uang_consensus::{pow::PowParams, PowHasher};
 use uang_core::BlockHeader;

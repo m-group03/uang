@@ -34,6 +34,7 @@ UANG memakai kriptografi yang **dirancang** tahan komputer kuantum. Itu bukan kl
 | Perangkat online menipu penanda tangan | Kunci input dan kembalian diturunkan ulang; nilai input ikut ditandatangani; batas biaya | Pengguna tetap harus mencocokkan alamat tujuan di layar perangkat offline |
 | Halaman web atau program lain memanggil RPC | Hanya loopback; token acak di berkas 0600; `Origin` dan `Host` asing ditolak; batas sambungan, ukuran, dan waktu | Program yang berjalan sebagai pengguna yang sama dapat membaca token. Ia bisa menghentikan node, tetapi node tidak menyimpan kunci |
 | Explorer palsu atau dibobol | Tidak menyimpan data dan hanya memanggil metode pembaca; tanpa skrip pihak ketiga; bukti dapat diperiksa di browser | Server yang jahat juga mengirim skrip pemeriksanya. Hanya node sendiri yang memberi kepastian |
+| Halaman web lain memanggil wallet desktop | Hanya loopback; token acak per sesi; `Origin` dan `Host` asing ditolak; CSP ketat; kata sandi untuk setiap kiriman | Ekstensi browser yang jahat dapat membaca kata sandi dan frasa yang diketik |
 | Basis data node rusak | Log blok ber-checksum sebagai sumber kebenaran; `--reindex`; `uang-miner status` menghitung ulang semuanya | Kerusakan diam-diam pada `state.redb` baru ketahuan saat diperiksa |
 | Daftar alamat diganti | `uang-wallet verify` | Tidak diperiksa otomatis saat `receive` |
 
