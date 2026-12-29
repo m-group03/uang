@@ -9,7 +9,7 @@
 //! Urutan kunci: `peer.sync` -> `node` -> `downloads`. Kunci lain tidak pernah dipegang bersamaan.
 
 use crate::peer::Peer;
-use crate::protocol::{Message, MAX_GET_BLOCKS, MAX_GET_TX, MAX_HEADERS, MAX_TXIDS};
+use crate::protocol::{Message, Service, PRUNED_RANGE, MAX_GET_BLOCKS, MAX_GET_TX, MAX_HEADERS, MAX_TXIDS};
 use crate::{unix_now, Server};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::Ordering::Relaxed;
@@ -185,12 +185,16 @@ impl Server {
 
     /// Minta blok berikutnya dari peer ini, selama rantainya memang lebih berat dari milik kita.
     pub(crate) fn request_blocks(&self, peer: &Peer) {
-        if peer.hello.bootstrap_only {
+        if peer.hello.service == Service::Bootstrap {
             return;
         }
         let mut sync = peer.sync.lock().unwrap();
         let want: Vec<Hash256> = {
             let node = self.node.lock().unwrap();
+            let far = node.chain.height() + PRUNED_RANGE < peer.height.load(Relaxed);
+            if peer.hello.service == Service::Pruned && far {
+                return;
+            }
             if sync.tail.as_ref().is_none_or(|t| t.chain_work <= node.chain.total_work()) {
                 return;
             }

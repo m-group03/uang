@@ -4,7 +4,7 @@
 pub mod chain_manager;
 pub mod mempool;
 
-use chain_manager::{Accepted, ChainError, ChainManager};
+use chain_manager::{Accepted, ChainError, ChainManager, Options};
 use mempool::{Mempool, MempoolError};
 use std::path::Path;
 use uang_consensus::{subsidy::block_subsidy, ChainParams};
@@ -17,7 +17,10 @@ pub struct Node {
 
 impl Node {
     pub fn open(params: ChainParams, dir: &Path) -> Result<Self, ChainError> {
-        Ok(Self { chain: ChainManager::open(params, dir)?, mempool: Mempool::default() })
+        Self::open_with(params, dir, Options::default())
+    }
+    pub fn open_with(params: ChainParams, dir: &Path, options: Options) -> Result<Self, ChainError> {
+        Ok(Self { chain: ChainManager::open_with(params, dir, options)?, mempool: Mempool::default() })
     }
 
     /// Terima blok, lalu selaraskan mempool dengan rantai aktif yang baru.

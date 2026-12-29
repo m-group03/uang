@@ -1,9 +1,9 @@
-//! Penyimpanan UANG: log rekaman tahan-crash, toko blok, dan himpunan UTXO.
+//! Penyimpanan UANG: log blok tahan-crash dan basis data UTXO.
 
 pub mod block_store;
 pub mod database;
-pub mod utxo;
+pub mod state;
 
-pub use block_store::{BlockStore, Entry};
+pub use block_store::{BlockStore, Entry, Pos};
 pub use database::{RecordLog, StorageError};
-pub use utxo::{BlockUndo, UtxoSet};
+pub use state::{StateDb, StateTxn};

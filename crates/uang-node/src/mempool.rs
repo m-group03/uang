@@ -1,13 +1,13 @@
 //! Transaksi menunggu. Semua aturan di sini adalah kebijakan lokal, bukan konsensus.
 
-use crate::chain_manager::ChainManager;
+use crate::chain_manager::{ChainError, ChainManager};
 use std::collections::{HashMap, HashSet};
 use uang_consensus::{
     validation::{check_transaction, check_transaction_inputs},
     Coin, ConsensusError, UtxoView,
 };
 use uang_core::{Encode, Hash256, OutPoint, Transaction};
-use uang_storage::UtxoSet;
+use uang_storage::state::ReadView;
 
 /// Biaya minimum: 10 sen per byte (transaksi ML-DSA 1-input 2-output sekitar 0,0005 UANG).
 pub const MIN_FEE_PER_BYTE: u64 = 10;
@@ -25,6 +25,8 @@ pub enum MempoolError {
     Conflict(Hash256),
     TooManyAncestors,
     Full,
+    /// Kegagalan disk, bukan kesalahan transaksi.
+    Storage(String),
     Invalid(ConsensusError),
 }
 impl std::fmt::Display for MempoolError {
@@ -60,7 +62,7 @@ impl Default for Mempool {
 }
 
 struct View<'a> {
-    utxo: &'a UtxoSet,
+    utxo: &'a ReadView,
     pool: &'a Mempool,
     height: u32,
 }
@@ -118,7 +120,9 @@ impl Mempool {
             return Err(M::TooManyAncestors);
         }
         let height = chain.height() + 1;
-        let view = View { utxo: chain.utxo(), pool: self, height };
+        let disk = |e: ChainError| M::Storage(e.to_string());
+        let utxo = chain.view().map_err(disk)?;
+        let view = View { utxo: &utxo, pool: self, height };
         // Biaya diperiksa sebelum tanda tangan, agar spam murah ditolak dengan murah.
         // Input yang hilang dihitung nol di sini dan ditolak oleh pemeriksaan penuh di bawah.
         let required = size as u64 * MIN_FEE_PER_BYTE;
@@ -129,7 +133,9 @@ impl Mempool {
                 return Err(M::FeeTooLow { required, offered: offered as u64 });
             }
         }
-        let fee = check_transaction_inputs(chain.params(), &tx, &view, height).map_err(M::Invalid)?;
+        let fee = check_transaction_inputs(chain.params(), &tx, &view, height);
+        utxo.finish().map_err(|e| disk(e.into()))?;
+        let fee = fee.map_err(M::Invalid)?;
         let parents: HashSet<_> = self.ancestors(&tx);
         let item = Item { tx, fee, size };
         self.make_room(&item, &parents)?;

@@ -10,7 +10,7 @@ use uang_core::format_amount;
 use uang_crypto::{hex, Address, MasterSeed, SigAlg};
 use uang_network::cli::{net_config, take};
 use uang_network::{discovery::random_u64, NetConfig, Network};
-use uang_node::{chain_manager::Accepted, Node};
+use uang_node::{chain_manager::{Accepted, Options}, Node};
 
 const HELP: &str = "\
 uang-miner - penambang solo UANG
@@ -173,24 +173,29 @@ fn mine(p: ChainParams, data: &Path, addr: Address, blocks: Option<u32>, threads
     Ok(())
 }
 
+/// Audit memakai basis data sementara, sehingga data node tidak berubah.
+const AUDIT: &str = "audit.redb";
+
 fn status(p: ChainParams, data: &Path) -> Res<()> {
     if !data.exists() {
         return Err(format!("direktori data {} tidak ada", data.display()).into());
     }
     let t = Instant::now();
-    let node = Node::open(p.clone(), data)?;
+    let node = Node::open_with(p.clone(), data, Options { reindex: true, state_file: AUDIT, ..Options::default() })?;
     let (hash, tip) = node.chain.tip();
-    let (actual, cap) = node.chain.supply();
+    let (actual, cap) = node.chain.audit()?;
     println!("Jaringan        : {}", p.name);
     println!("Tinggi          : {} (divalidasi ulang dalam {:.1} detik)", tip.height, t.elapsed().as_secs_f64());
     println!("Ujung           : {hash}");
     println!("Difficulty      : {:.2} (berikutnya {:.2})", relative_difficulty(&p, tip.bits), relative_difficulty(&p, node.chain.next_bits()));
-    println!("UTXO            : {}", node.chain.utxo().len());
+    println!("UTXO            : {}", node.chain.coin_count()?);
     println!("Suplai (UTXO)   : {}", format_amount(u64::try_from(actual)?));
     println!("Batas (rumus)   : {}", format_amount(cap));
     if actual > u128::from(cap) {
         return Err("suplai melebihi batas!".into());
     }
     println!("Pemeriksaan suplai: LULUS");
+    drop(node);
+    std::fs::remove_file(data.join(AUDIT))?;
     Ok(())
 }

@@ -26,6 +26,10 @@ pub enum StorageError {
     /// Proses lain sedang memakai direktori data.
     Locked,
     TooLarge,
+    /// Basis data UTXO gagal atau tidak cocok dengan log blok; dapat dibangun ulang.
+    State(String),
+    /// Blok ini sudah dipangkas.
+    Pruned,
 }
 impl std::fmt::Display for StorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -35,6 +39,8 @@ impl std::fmt::Display for StorageError {
             Self::Corrupt(p) => write!(f, "berkas data rusak pada byte {p}"),
             Self::Locked => write!(f, "direktori data sedang dipakai proses lain"),
             Self::TooLarge => write!(f, "rekaman terlalu besar"),
+            Self::State(m) => write!(f, "basis data UTXO: {m}. Jalankan ulang dengan --reindex"),
+            Self::Pruned => write!(f, "blok lama sudah dipangkas di node ini"),
         }
     }
 }
@@ -61,6 +67,15 @@ impl RecordLog {
     pub fn open(
         path: &Path,
         chain_id: &Hash256,
+        visit: impl FnMut(u64, Vec<u8>) -> Result<(), StorageError>,
+    ) -> Result<Self, StorageError> {
+        Self::open_from(path, chain_id, 0, visit)
+    }
+    /// Seperti [`RecordLog::open`], tetapi rekaman sebelum `from` tidak dibaca lagi.
+    pub fn open_from(
+        path: &Path,
+        chain_id: &Hash256,
+        from: u64,
         mut visit: impl FnMut(u64, Vec<u8>) -> Result<(), StorageError>,
     ) -> Result<Self, StorageError> {
         let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
@@ -84,6 +99,9 @@ impl RecordLog {
             if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
                 File::open(dir)?.sync_all()?;
             }
+            if from > FILE_HEADER {
+                return Err(StorageError::State("log blok lebih pendek dari catatan".into()));
+            }
             return Ok(Self { file, end: FILE_HEADER });
         }
         let mut head = [0u8; FILE_HEADER as usize];
@@ -91,7 +109,10 @@ impl RecordLog {
         if head[..8] != MAGIC[..] || head[8..] != chain_id.0[..] {
             return Err(StorageError::WrongFile);
         }
-        let mut log = Self { file, end: FILE_HEADER };
+        let mut log = Self { file, end: from.max(FILE_HEADER) };
+        if log.end > len {
+            return Err(StorageError::State("log blok lebih pendek dari catatan".into()));
+        }
         while log.end < len {
             let at = log.end;
             let left = len - at;
@@ -123,6 +144,11 @@ impl RecordLog {
             }
         }
         Ok(log)
+    }
+
+    /// Posisi rekaman berikutnya.
+    pub fn end(&self) -> u64 {
+        self.end
     }
 
     fn record_header(&mut self, at: u64) -> Result<(u32, [u8; 16]), StorageError> {

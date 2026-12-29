@@ -13,3 +13,4 @@ workspace = true
 uang-crypto.workspace = true
 uang-core.workspace = true
 uang-consensus.workspace = true
+redb.workspace = true

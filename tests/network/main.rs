@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use uang_core::{Block, Decode, Encode, Hash256, Transaction};
-use uang_network::protocol::{Hello, Message, PeerAddr, MAX_ADDRS, MAX_HEADERS, PROTOCOL_VERSION};
+use uang_network::protocol::{Hello, Message, PeerAddr, Service, MAX_ADDRS, MAX_HEADERS, PROTOCOL_VERSION};
 use uang_network::transport::{handshake, SecureReader, SecureWriter};
 use uang_network::{unix_now, NetConfig, Network};
 use uang_node::Node;
@@ -123,7 +123,7 @@ impl Raw {
     }
 }
 fn hello() -> Hello {
-    Hello { version: PROTOCOL_VERSION, nonce: 7, height: 0, listen_port: 0, bootstrap_only: false }
+    Hello { version: PROTOCOL_VERSION, nonce: 7, height: 0, listen_port: 0, service: Service::Full }
 }
 /// Kabel jaringan tiruan yang bisa dicabut dan dipasang lagi.
 struct Cable {

@@ -94,7 +94,7 @@ impl Net {
     }
     /// UTXO, tinggi, dan ujung; dua node yang sepakat harus punya nilai yang sama.
     pub fn assert_supply(&self) {
-        let (actual, cap) = self.node.chain.supply();
+        let (actual, cap) = self.node.chain.audit().unwrap();
         assert!(actual <= u128::from(cap), "{actual} > {cap}");
     }
 }

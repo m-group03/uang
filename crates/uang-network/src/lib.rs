@@ -9,7 +9,7 @@ pub mod transport;
 
 use discovery::{ip_group, random_u64, AddressBook};
 use peer::{Peer, TokenBucket};
-use protocol::{Hello, Message, PeerAddr, MAX_ADDRS, PROTOCOL_VERSION};
+use protocol::{Hello, Message, PeerAddr, Service, MAX_ADDRS, PROTOCOL_VERSION};
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
@@ -523,13 +523,20 @@ impl Server {
     fn greet(&self, stream: TcpStream, inbound: bool) -> io::Result<(transport::SecureReader, transport::SecureWriter, Hello)> {
         let t = self.cfg.handshake_timeout;
         let (mut r, mut w) = transport::handshake(stream, !inbound, &self.params.genesis_hash, t, &self.stop)?;
-        let height = self.node.lock().unwrap().chain.height();
+        let (height, pruned) = {
+            let n = self.node.lock().unwrap();
+            (n.chain.height(), n.chain.is_pruned())
+        };
         let mine = Hello {
             version: PROTOCOL_VERSION,
             nonce: self.nonce,
             height,
             listen_port: self.listen_port,
-            bootstrap_only: self.cfg.bootstrap_only,
+            service: match (self.cfg.bootstrap_only, pruned) {
+                (true, _) => Service::Bootstrap,
+                (_, true) => Service::Pruned,
+                _ => Service::Full,
+            },
         };
         w.write(&Message::Hello(mine).encode())?;
         let raw = r.read(t, t, &self.stop)?;

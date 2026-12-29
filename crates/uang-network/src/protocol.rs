@@ -27,9 +27,22 @@ pub struct Hello {
     pub height: u32,
     /// Port tempat node ini menerima sambungan; 0 bila tidak menerima.
     pub listen_port: u16,
-    /// Hanya membantu penemuan peer, tidak melayani blok.
-    pub bootstrap_only: bool,
+    pub service: Service,
 }
+
+/// Apa yang dilayani node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Service {
+    /// Semua blok sejak genesis.
+    #[default]
+    Full,
+    /// Hanya membantu penemuan peer, tidak melayani blok.
+    Bootstrap,
+    /// Hanya blok terbaru; lihat [`PRUNED_RANGE`].
+    Pruned,
+}
+/// Jarak dari ujung yang masih aman diminta dari node pangkas (ia menyimpan minimal 1440).
+pub const PRUNED_RANGE: u32 = 1200;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
@@ -75,7 +88,11 @@ impl Encode for Message {
                 o.extend_from_slice(&h.nonce.to_le_bytes());
                 o.extend_from_slice(&h.height.to_le_bytes());
                 o.extend_from_slice(&h.listen_port.to_le_bytes());
-                o.push(u8::from(h.bootstrap_only));
+                o.push(match h.service {
+                    Service::Full => 0,
+                    Service::Bootstrap => 1,
+                    Service::Pruned => 2,
+                });
             }
             Self::Ping(n) => {
                 o.push(1);
@@ -148,9 +165,10 @@ impl Decode for Message {
                 nonce: r.u64()?,
                 height: r.u32()?,
                 listen_port: r.u16()?,
-                bootstrap_only: match r.u8()? {
-                    0 => false,
-                    1 => true,
+                service: match r.u8()? {
+                    0 => Service::Full,
+                    1 => Service::Bootstrap,
+                    2 => Service::Pruned,
                     x => return Err(DecodeError::UnknownTag(x)),
                 },
             }),

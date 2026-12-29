@@ -10,13 +10,13 @@ use uang_tests::*;
 
 /// Kirim blok yang sudah diselesaikan PoW-nya dan ambil alasan penolakannya.
 fn reject(n: &mut Net, b: Block) -> E {
-    let before = (n.node.chain.tip().0, n.node.chain.utxo().clone());
+    let before = (n.node.chain.tip().0, n.node.chain.utxo_snapshot().unwrap());
     let b = solve_header(n.node.chain.params(), b);
     let err = match n.node.submit_block(b, n.now) {
         Err(ChainError::Consensus(e)) => e,
         r => panic!("seharusnya ditolak, hasil: {r:?}"),
     };
-    assert_eq!(before, (n.node.chain.tip().0, n.node.chain.utxo().clone()), "penolakan tidak boleh mengubah state");
+    assert_eq!(before, (n.node.chain.tip().0, n.node.chain.utxo_snapshot().unwrap()), "penolakan tidak boleh mengubah state");
     err
 }
 /// Ubah templat, hitung ulang akar Merkle, lalu harapkan penolakan.

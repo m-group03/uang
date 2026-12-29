@@ -1,5 +1,7 @@
 //! Perilaku ujung-ke-ujung: reorg, restart, mempool, penambang, dan data acak.
 
+mod disk;
+
 use proptest::prelude::*;
 use uang_consensus::ConsensusError as E;
 use uang_core::{Block, Decode, Encode, OutPoint, Transaction, COIN};
@@ -17,7 +19,7 @@ fn feed(n: &mut Net, blocks: &[Block]) -> Vec<Accepted> {
 }
 fn same_state(a: &Net, b: &Net) {
     assert_eq!(a.node.chain.tip(), b.node.chain.tip());
-    assert_eq!(a.node.chain.utxo(), b.node.chain.utxo());
+    assert_eq!(a.node.chain.utxo_snapshot().unwrap(), b.node.chain.utxo_snapshot().unwrap());
 }
 
 #[test]
@@ -35,7 +37,7 @@ fn siklus_hidup_transaksi() {
     assert_eq!(b.transactions[0].outputs[0].value, 10 * COIN + fee, "penambang menerima biaya");
     assert!(!n.node.mempool.contains(&txid));
     // Suplai menurut UTXO persis sama dengan rumus: biaya berpindah, tidak menciptakan koin.
-    let (actual, cap) = n.node.chain.supply();
+    let (actual, cap) = n.node.chain.supply().unwrap();
     assert_eq!(actual, u128::from(cap));
 }
 
@@ -82,21 +84,21 @@ fn cabang_tidak_sah_tidak_merusak_rantai_aktif() {
     b3.transactions.truncate(1);
     b3.transactions[0].lock_height += 1;
     let b3 = solve(&p, b3);
-    let before = (a.node.chain.tip().0, a.node.chain.utxo().clone());
+    let before = (a.node.chain.tip().0, a.node.chain.utxo_snapshot().unwrap());
     a.now += 10_000;
     for x in [&b1, &b2] {
         assert_eq!(a.node.submit_block(x.clone(), a.now).unwrap(), Accepted::SideChain);
     }
     assert!(matches!(a.node.submit_block(b3.clone(), a.now), Err(ChainError::KnownInvalid)));
-    assert_eq!(before, (a.node.chain.tip().0, a.node.chain.utxo().clone()));
+    assert_eq!(before, (a.node.chain.tip().0, a.node.chain.utxo_snapshot().unwrap()));
     assert!(matches!(a.node.submit_block(b3, a.now), Err(ChainError::KnownInvalid)));
     a.mine(&key(1), "tetap jalan");
     // Keadaan sama setelah dibuka ulang dari disk, walau disk memuat blok tidak sah.
-    let (tip, utxo) = (a.node.chain.tip().0, a.node.chain.utxo().clone());
+    let (tip, utxo) = (a.node.chain.tip().0, a.node.chain.utxo_snapshot().unwrap());
     let Net { node, dir, .. } = a;
     drop(node);
     let node = Node::open(params(), &dir.0).unwrap();
-    assert_eq!((tip, &utxo), (node.chain.tip().0, node.chain.utxo()));
+    assert_eq!((tip, utxo), (node.chain.tip().0, node.chain.utxo_snapshot().unwrap()));
 }
 
 #[test]
@@ -121,15 +123,20 @@ fn reorg_dalam_ditahan_sampai_disetujui() {
 #[test]
 fn pulih_dari_crash_saat_menulis() {
     let mut n = Net::new();
-    n.mine_many(&key(0), "a", 6);
+    n.mine_many(&key(0), "a", 5);
+    // Log ditulis sebelum basis data, jadi saat rekaman terpotong basis data masih di blok 5.
+    n.node.chain.flush().unwrap();
+    let state = std::fs::read(n.dir.0.join("state.redb")).unwrap();
+    n.mine(&key(0), "a");
     let want = n.node.chain.hash_at(5).unwrap();
     let last = n.node.chain.tip().0;
     let last_block = n.node.chain.block(&last).unwrap().unwrap();
     let Net { node, dir, now } = n;
     drop(node);
-    let f = dir.0.join("blocks.log");
+    let f = dir.0.join("blocks-00000.log");
     let len = std::fs::metadata(&f).unwrap().len();
     std::fs::OpenOptions::new().write(true).open(&f).unwrap().set_len(len - 7).unwrap();
+    std::fs::write(dir.0.join("state.redb"), state).unwrap();
     let mut node = Node::open(params(), &dir.0).unwrap();
     assert_eq!(node.chain.tip().0, want);
     node.submit_block(last_block, now).unwrap();
