@@ -8,7 +8,7 @@ Tahap berikutnya baru dimulai setelah semua kriteria tahap sebelumnya terpenuhi.
 - [x] Spesifikasi cukup untuk implementasi kedua (`scripts/verify_vectors.py` cocok)
 
 **2. Fondasi kriptografi**
-- [x] Lulus 93 vektor NIST ACVP (ML-DSA-65 dan SLH-DSA-SHAKE-128s)
+- [x] Lulus 93 vektor NIST ACVP (ML-DSA-65 dan SLH-DSA-SHAKE-128s), ditambah 80 vektor ML-KEM-768 untuk Tahap 5
 - [x] Putusan verifikasi sama dengan dua implementasi ML-DSA lain
 - [x] Tanda tangan rusak, panjang salah, dan konteks salah ditolak tanpa panik
 
@@ -23,7 +23,12 @@ Tahap berikutnya baru dimulai setelah semua kriteria tahap sebelumnya terpenuhi.
 - [x] Difficulty kembali ke 120 detik setelah perubahan hashrate 10×
 - [ ] Tinjauan UangHash oleh kriptografer independen (**wajib sebelum testnet publik**)
 
-**5. Jaringan P2P**: tiga node atau lebih sinkron tanpa server pusat; partisi pulih sendiri; peer jahat diblokir; uji eclipse dan banjir pesan.
+**5. Jaringan P2P**
+- [x] Lima node sinkron tanpa server pusat, juga tiga node yang saling menemukan lewat bootstrap lalu berjalan tanpanya
+- [x] Partisi pulih sendiri; transaksi dari cabang yang kalah kembali ke mempool
+- [x] Peer jahat diblokir: header tanpa kerja, blok tidak sah, tanda tangan palsu, pesan cacat, blok ditahan
+- [x] Uji racun buku alamat (eclipse), batas Sybil, dan banjir pesan
+- [ ] Uji antar komputer lewat internet (dilakukan di Tahap 9; sejauh ini semua uji berjalan di satu mesin)
 
 **6. Wallet**: buat, terima, kirim, cadangkan, pulihkan; tanda tangan offline ujung ke ujung; seed terenkripsi.
 

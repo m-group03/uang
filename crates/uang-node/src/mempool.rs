@@ -90,6 +90,13 @@ impl Mempool {
         self.items.contains_key(txid)
     }
 
+    pub fn get(&self, txid: &Hash256) -> Option<&Transaction> {
+        self.items.get(txid).map(|i| &i.tx)
+    }
+    pub fn txids(&self) -> impl Iterator<Item = &Hash256> {
+        self.items.keys()
+    }
+
     pub fn add(&mut self, chain: &ChainManager, tx: Transaction) -> Result<Hash256, MempoolError> {
         use MempoolError as M;
         if tx.is_coinbase() {

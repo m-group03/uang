@@ -62,7 +62,7 @@ Bilangan ditulis little-endian dengan panjang tetap. Jumlah elemen adalah u32. T
 | Tanda tangani / verifikasi (diukur, x86-64) | 0,9 ms / 0,14 ms | 1.600 ms / 1,4 ms |
 | Peran | bawaan | simpanan jangka panjang; cadangan bila kisi melemah |
 
-ML-DSA-44 lebih hemat 1.529 byte per input, tetapi hanya kategori 2. Nilai di blockchain harus bertahan puluhan tahun dan kunci tidak bisa ditarik kembali, jadi margin ML-DSA-65 dipilih. ML-KEM (FIPS 203) bukan algoritma tanda tangan; ia direncanakan untuk kanal terenkripsi antar node pada Tahap 5.
+ML-DSA-44 lebih hemat 1.529 byte per input, tetapi hanya kategori 2. Nilai di blockchain harus bertahan puluhan tahun dan kunci tidak bisa ditarik kembali, jadi margin ML-DSA-65 dipilih. ML-KEM (FIPS 203) bukan algoritma tanda tangan; ia dipakai untuk kanal terenkripsi antar node (bagian 9).
 
 Kedua algoritma memakai mode "pure" dengan string konteks `UANG-TX-v1` dan penandatanganan hedged.
 
@@ -158,3 +158,43 @@ Genesis testnet dan mainnet belum ada.
 ## 8. Mempool (kebijakan lokal)
 
 Biaya minimum 10 sen per byte (sekitar 0,00054 UANG untuk transaksi umum); transaksi ≤ 100.000 byte; 25 leluhur; total 64 MiB dengan pengusiran tarif terendah; pembelanjaan ganda ditolak, yang pertama terlihat menang. Belum ada penggantian transaksi (RBF).
+
+## 9. Protokol P2P (versi 1)
+
+Bukan bagian konsensus: dua node dengan versi protokol berbeda tetap berada di rantai yang sama. Kode: `crates/uang-network`.
+
+**Jabat tangan.** Pemulai mengirim `"UANGP2P1"` + 8 byte pertama hash genesis + kunci publik X25519 (32) + kunci enkapsulasi ML-KEM-768 (1184). Penjawab memeriksa 16 byte pertama sebelum melakukan kriptografi apa pun, lalu mengirim kunci publik X25519 (32) + ciphertext ML-KEM (1088). Kunci sesi:
+
+`SHAKE256("UANG/p2p-session/v1", ss_mlkem ‖ ss_x25519 ‖ hash_genesis ‖ pesan_1 ‖ pesan_2, 64 byte)`
+
+32 byte pertama untuk arah pemulai ke penjawab, sisanya untuk arah balik. Titik X25519 berorde kecil ditolak.
+
+**Bingkai.** `panjang u32 LE ‖ ChaCha20-Poly1305(pesan)`. Panjang mencakup tag 16 byte dan menjadi data terautentikasi. Nonce adalah 4 byte nol + penghitung u64 LE per arah. Pesan paling besar 2.100.000 byte.
+
+**Pesan.** Byte pertama adalah jenis. Bilangan LE; jumlah elemen daftar memakai enkode bagian 2. Alamat: IPv6 atau IPv4-mapped (16) + port u16 + waktu u64.
+
+| Jenis | Isi | Batas |
+|---|---|---|
+| 0 Hello | versi u32, nonce u64, tinggi u32, port u16, bootstrap u8 | tepat sekali, pesan pertama |
+| 1, 2 Ping, Pong | u64 | |
+| 3, 4 GetAddr, Addr | daftar alamat | 250; dijawab sekali, hanya untuk sambungan masuk |
+| 5, 6 GetHeaders, Headers | locator hash; daftar header | 64; 500 |
+| 7, 8, 9 GetBlocks, Block, NotFound | hash; blok; hash | 8 per permintaan |
+| 10 AnnounceBlock | header | |
+| 11, 12, 13 AnnounceTx, GetTx, Tx | txid; txid; transaksi | 1000; 100 |
+
+**Sinkronisasi.** Header lebih dulu. Setiap header diperiksa lengkap dengan PoW. Isi blok hanya diminta bila kerja rantai header itu melebihi rantai aktif, paling banyak 8 blok per peer dalam jendela 64 blok, dari banyak peer sekaligus. Peer yang diam 60 detik diputus dan bagiannya dialihkan. Header diminta ulang ke setiap peer tiap 30 detik, sehingga partisi pulih walau pengumuman hilang.
+
+**Sanksi.** Pada 100 poin, peer diputus dan IP-nya diblokir 24 jam. Peer yang ditambahkan operator hanya diputus.
+
+| Poin | Pelanggaran |
+|---|---|
+| 100 | pesan cacat, header atau blok tidak sah, tanda tangan palsu |
+| 34 | menahan blok yang ditawarkan |
+| 20 | blok tidak diminta, header tidak menyambung |
+| 2 | transaksi tidak diminta |
+| 0 | biaya rendah, input belum dikenal, jam terlalu maju |
+
+**Batas laju.** 50 pesan per detik dengan simpanan 1000. Kelebihan tidak dibuang; pembacaan melambat sehingga pengirim tertahan sendiri. Alamat: 260 di awal, lalu 1 per 10 detik.
+
+**Buku alamat.** Tabel baru 256 × 64, tabel teruji 64 × 64. Posisi berasal dari hash berkunci rahasia atas kelompok jaringan (/16 IPv4, /32 IPv6). Satu kelompok sumber mencapai paling banyak 32 keranjang baru. Alamat sehat tidak digusur. Sambungan: 8 keluar dari kelompok berbeda, 64 masuk (3 per IP, 12 per kelompok), 2 jangkar disimpan antar restart, uji alamat acak tiap 2 menit, dan ganti satu peer bila tidak ada blok selama 40 menit.

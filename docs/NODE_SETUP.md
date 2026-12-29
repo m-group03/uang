@@ -1,6 +1,6 @@
 # Menjalankan UANG
 
-Hari ini yang tersedia adalah **devnet lokal satu mesin**. Belum ada daemon node atau sambungan antar komputer (Tahap 5 dan 7).
+Yang tersedia adalah **devnet**: penambang dan node P2P yang bisa saling tersambung. Belum ada bootstrap publik, RPC, atau wallet (Tahap 6 dan 7).
 
 ## Kebutuhan
 
@@ -19,6 +19,28 @@ Rust 1.89+, compiler C sistem (untuk linker), 2 MiB RAM per thread mining. Diuji
 - `devnet.seed` tidak terenkripsi. Jangan pakai untuk apa pun yang bernilai.
 - Menghentikan miner kapan saja aman. Blok yang sedang ditulis saat mati listrik dibuang, sisanya utuh.
 - Satu direktori data hanya bisa dipakai satu proses.
+
+## Menghubungkan beberapa node
+
+Di komputer pertama (misalnya 192.168.1.10):
+
+```sh
+./target/release/uang-p2p --private --data ./node-a --listen 0.0.0.0:17650
+```
+
+Di komputer lain, node biasa atau penambang:
+
+```sh
+./target/release/uang-p2p --private --data ./node-b --listen 0.0.0.0:17650 --seed 192.168.1.10:17650
+./target/release/uang-miner mine --address duang1... --data ./miner --private --seed 192.168.1.10:17650
+```
+
+- `--private` diperlukan untuk alamat LAN dan loopback. Jangan dipakai di internet terbuka.
+- `--seed` hanya untuk menemukan peer pertama. `--peer` selalu disambung ulang dan tidak pernah diblokir.
+- Node di balik router tetap bekerja dengan sambungan keluar saja. Buka port TCP 17650 agar dapat menerima sambungan.
+- Penambang menyinkronkan rantai lebih dulu dan mengganti pekerjaannya begitu blok baru datang.
+- `peers.dat` di direktori data menyimpan alamat yang dikenal. Aman dihapus.
+- Uji sejauh ini dilakukan di satu mesin, belum lewat internet.
 
 ## Memeriksa hasil build
 

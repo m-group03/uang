@@ -2,7 +2,7 @@
 
 Blockchain Layer-1 independen: Proof of Work, UTXO transparan, tanda tangan post-quantum NIST sejak genesis, suplai maksimum 21 juta, tanpa premine. Ditulis dalam Rust.
 
-**Status: pengembangan awal. Hanya ada devnet lokal. Belum diaudit. Jangan dipakai untuk menyimpan nilai.** Kode sengaja tidak memuat parameter mainnet.
+**Status: pengembangan awal. Hanya ada devnet. Belum diaudit. Jangan dipakai untuk menyimpan nilai.** Kode sengaja tidak memuat parameter mainnet.
 
 ## Yang sudah berjalan
 
@@ -11,10 +11,11 @@ Blockchain Layer-1 independen: Proof of Work, UTXO transparan, tanda tangan post
 | 1. Riset dan arsitektur | `docs/` | Selesai, terbuka untuk ditinjau |
 | 2. Fondasi kriptografi | `uang-crypto` | Selesai, lulus vektor NIST |
 | 3. Inti blockchain | `uang-core`, `uang-storage`, `uang-node` (pustaka) | Selesai untuk devnet |
-| 4. Konsensus dan mining | `uang-consensus`, `uang-miner` | Selesai untuk devnet lokal |
-| 5 sampai 13 | jaringan P2P, wallet, daemon node, RPC, explorer, aplikasi, testnet, audit, mainnet | **Belum ada** |
+| 4. Konsensus dan mining | `uang-consensus`, `uang-miner` | Selesai untuk devnet |
+| 5. Jaringan P2P | `uang-network` | Selesai, diuji di satu mesin |
+| 6 sampai 13 | wallet, daemon node, RPC, explorer, aplikasi, testnet, audit, mainnet | **Belum ada** |
 
-Folder `uang-network`, `uang-wallet`, `uang-rpc`, `uang-explorer`, dan `apps/` baru dibuat ketika isinya nyata. Kriteria kelulusan tiap tahap ada di [docs/ROADMAP.md](docs/ROADMAP.md).
+Folder `uang-wallet`, `uang-rpc`, `uang-explorer`, dan `apps/` baru dibuat ketika isinya nyata. Kriteria kelulusan tiap tahap ada di [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Coba sendiri
 
@@ -28,6 +29,8 @@ Butuh Rust 1.89 atau lebih baru.
 ```
 
 `status` memvalidasi ulang seluruh rantai dari genesis dan membandingkan jumlah koin yang ada dengan rumus penerbitan.
+
+Menghubungkan beberapa node: lihat [NODE_SETUP](docs/NODE_SETUP.md).
 
 Pengujian: `./scripts/test.sh`
 

@@ -1,5 +1,4 @@
-//! uang-miner: solo mining langsung pada direktori data lokal.
-//! Sambungan ke node lain lewat jaringan menyusul di Tahap 5.
+//! uang-miner: solo mining dengan node penuh di dalamnya, sendirian atau tersambung ke jaringan P2P.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,7 +8,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uang_consensus::{difficulty::relative_difficulty, subsidy::block_subsidy, ChainParams};
 use uang_core::format_amount;
 use uang_crypto::{hex, Address, MasterSeed, SigAlg};
-use uang_node::Node;
+use uang_network::cli::{net_config, take};
+use uang_network::{discovery::random_u64, NetConfig, Network};
+use uang_node::{chain_manager::Accepted, Node};
 
 const HELP: &str = "\
 uang-miner - penambang solo UANG
@@ -17,29 +18,16 @@ uang-miner - penambang solo UANG
   uang-miner keygen --out BERKAS [--alg mldsa65|slhdsa128s] [--network devnet]
       Buat seed baru dan tampilkan alamatnya. Seed TIDAK terenkripsi: khusus devnet.
   uang-miner mine --address ALAMAT [--data DIR] [--blocks N] [--threads N] [--network devnet]
-      Tambang N blok (bawaan: terus sampai dihentikan).
+                  [--listen IP:PORT] [--peer IP:PORT]... [--seed IP:PORT]... [--private]
+      Tambang N blok (bawaan: terus sampai dihentikan). Dengan --listen, --peer, atau --seed,
+      penambang tersambung ke jaringan UANG: menyinkronkan rantai dulu, lalu menyebarkan blok.
   uang-miner status [--data DIR] [--network devnet]
       Validasi ulang seluruh rantai dari genesis dan periksa suplai.";
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
-struct Args(Vec<String>);
-impl Args {
-    /// Ambil `--nama nilai` dan keluarkan dari daftar.
-    fn take(&mut self, name: &str) -> Res<Option<String>> {
-        let Some(i) = self.0.iter().position(|a| a == name) else { return Ok(None) };
-        if i + 1 >= self.0.len() {
-            return Err(format!("{name} butuh nilai").into());
-        }
-        self.0.remove(i);
-        Ok(Some(self.0.remove(i)))
-    }
-    fn finish(self) -> Res<()> {
-        match self.0.first() {
-            Some(a) => Err(format!("argumen tidak dikenal: {a}").into()),
-            None => Ok(()),
-        }
-    }
+fn finish(rest: &[String]) -> Res<()> {
+    rest.first().map_or(Ok(()), |a| Err(format!("argumen tidak dikenal: {a}").into()))
 }
 
 fn now() -> u64 {
@@ -63,34 +51,35 @@ fn run() -> Res<()> {
         return Ok(());
     }
     let cmd = argv.remove(0);
-    let mut a = Args(argv);
-    let net = a.take("--network")?.unwrap_or_else(|| "devnet".into());
+    let mut a = argv;
+    let net = take(&mut a, "--network")?.unwrap_or_else(|| "devnet".into());
     let params = ChainParams::by_name(&net).ok_or("jaringan tidak dikenal (devnet atau regtest)")?;
-    let data = a.take("--data")?.map_or_else(|| PathBuf::from(format!("uang-data-{net}")), PathBuf::from);
+    let data = take(&mut a, "--data")?.map_or_else(|| PathBuf::from(format!("uang-data-{net}")), PathBuf::from);
     match cmd.as_str() {
         "keygen" => {
-            let out = a.take("--out")?.ok_or("--out wajib diisi")?;
-            let alg = match a.take("--alg")?.as_deref() {
+            let out = take(&mut a, "--out")?.ok_or("--out wajib diisi")?;
+            let alg = match take(&mut a, "--alg")?.as_deref() {
                 None | Some("mldsa65") => SigAlg::MlDsa65,
                 Some("slhdsa128s") => SigAlg::SlhDsaShake128s,
                 Some(_) => return Err("--alg harus mldsa65 atau slhdsa128s".into()),
             };
-            a.finish()?;
+            finish(&a)?;
             keygen(&params, Path::new(&out), alg)
         }
         "mine" => {
-            let addr = a.take("--address")?.ok_or("--address wajib diisi")?;
+            let addr = take(&mut a, "--address")?.ok_or("--address wajib diisi")?;
             let addr = Address::decode(&addr, params.hrp)?;
-            let blocks = a.take("--blocks")?.map(|s| s.parse()).transpose()?;
-            let threads = match a.take("--threads")? {
+            let blocks = take(&mut a, "--blocks")?.map(|s| s.parse()).transpose()?;
+            let threads = match take(&mut a, "--threads")? {
                 Some(s) => s.parse()?,
                 None => std::thread::available_parallelism()?.get(),
             };
-            a.finish()?;
-            mine(params, &data, addr, blocks, threads)
+            let cfg = net_config(&mut a, &data)?;
+            finish(&a)?;
+            mine(params, &data, addr, blocks, threads, cfg)
         }
         "status" => {
-            a.finish()?;
+            finish(&a)?;
             status(params, &data)
         }
         _ => Err(format!("perintah tidak dikenal: {cmd}\n\n{HELP}").into()),
@@ -114,43 +103,95 @@ fn keygen(p: &ChainParams, out: &Path, alg: SigAlg) -> Res<()> {
     Ok(())
 }
 
-fn mine(p: ChainParams, data: &Path, addr: Address, blocks: Option<u32>, threads: usize) -> Res<()> {
-    let mut node = Node::open(p.clone(), data)?;
+/// Tunggu peer pertama dan sinkronisasi awal, supaya tidak menambang di rantai usang.
+fn wait_for_sync(net: &Network) {
+    println!("Mencari peer...");
+    let start = Instant::now();
+    while net.health().peers.is_empty() {
+        if start.elapsed() > Duration::from_secs(30) {
+            println!("Belum ada peer; menambang sendirian sambil terus mencari.");
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let mut quiet = Instant::now();
+    let mut shown = Instant::now();
+    while quiet.elapsed() < Duration::from_secs(3) {
+        if net.is_syncing() {
+            quiet = Instant::now();
+        }
+        if shown.elapsed() > Duration::from_secs(5) {
+            shown = Instant::now();
+            println!("Sinkronisasi: tinggi {}", net.with_node(|n| n.chain.height()));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn mine(p: ChainParams, data: &Path, addr: Address, blocks: Option<u32>, threads: usize, cfg: NetConfig) -> Res<()> {
+    let node = Node::open(p.clone(), data)?;
     println!("Jaringan {}, tinggi {}, {threads} thread, {} MiB per thread", p.name, node.chain.height(), p.pow.memory_bytes() >> 20);
-    let (stop, hashes, start) = (AtomicBool::new(false), AtomicU64::new(0), Instant::now());
+    let online = cfg.listen.is_some() || !cfg.peers.is_empty() || !cfg.seeds.is_empty();
+    // Tanpa opsi jaringan, tidak ada satu pun sambungan yang dibuat.
+    let net = Network::start(node, NetConfig { discover: online, ..cfg.clone() })?;
+    if let Some(l) = net.local_addr() {
+        println!("Mendengarkan di {l}");
+    }
+    if !cfg.peers.is_empty() || !cfg.seeds.is_empty() {
+        wait_for_sync(&net);
+    }
+    let (hashes, start) = (AtomicU64::new(0), Instant::now());
     let mut found = 0;
     while blocks.is_none_or(|n| found < n) {
-        let mut b = node.block_template(addr, vec![], now());
-        // Perbarui stempel waktu setiap 30 detik agar difficulty mengikuti waktu nyata.
+        if !net.is_running() {
+            return Err("node berhenti karena kesalahan penyimpanan".into());
+        }
+        let tip = net.tip_sequence();
+        // Penanda acak: dua mesin dengan alamat sama tidak mengulang pencarian yang persis sama.
+        let extra = random_u64().to_le_bytes().to_vec();
+        let mut b = net.with_node(|n| n.block_template(addr, extra, now()));
+        let stop = AtomicBool::new(false);
+        // Ganti templat setiap 30 detik (stempel waktu, transaksi baru) atau begitu ada blok baru.
         let solved = std::thread::scope(|s| {
             let (tx, rx) = std::sync::mpsc::channel::<()>();
-            let stop = &stop;
+            let (stop, net) = (&stop, &net);
             s.spawn(move || {
-                if rx.recv_timeout(Duration::from_secs(30)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
-                    stop.store(true, Relaxed);
+                let end = Instant::now() + Duration::from_secs(30);
+                while rx.recv_timeout(Duration::from_millis(50)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                    if Instant::now() > end || net.tip_sequence() != tip || !net.is_running() {
+                        return stop.store(true, Relaxed);
+                    }
                 }
             });
             let r = uang_miner::mine(p.pow, &b.header, threads, stop, &hashes);
             drop(tx);
             r
         });
-        stop.store(false, Relaxed);
         let Some(header) = solved else { continue };
         b.header = header;
         let value: u64 = b.transactions[0].outputs.iter().map(|o| o.value).sum();
         let hash = b.hash();
-        node.submit_block(b, now())?;
+        if !matches!(net.submit_block(b)?, Accepted::Active { .. }) {
+            println!("Blok {} kalah cepat dari blok lain", header.height);
+            continue;
+        }
         found += 1;
         println!(
-            "Blok {} | {:.16}... | difficulty {:.2} | {:.0} H/s | hadiah {} (subsidi {})",
+            "Blok {} | {:.16}... | difficulty {:.2} | {:.0} H/s | hadiah {} (subsidi {}) | {} peer",
             header.height,
             hash.to_string(),
             relative_difficulty(&p, header.bits),
             hashes.load(Relaxed) as f64 / start.elapsed().as_secs_f64(),
             format_amount(value),
             format_amount(block_subsidy(&p, header.height)),
+            net.health().peers.len(),
         );
     }
+    // Beri waktu pengumuman blok terakhir dan permintaan isinya dari peer.
+    if !net.health().peers.is_empty() {
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    net.stop();
     Ok(())
 }
 

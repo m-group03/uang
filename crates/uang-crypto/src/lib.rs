@@ -1,10 +1,11 @@
 //! Kriptografi UANG.
 //!
-//! Crate ini hanya membungkus implementasi standar NIST (FIPS 202, 204, 205).
+//! Crate ini hanya membungkus implementasi standar NIST (FIPS 202, 203, 204, 205).
 //! Tidak ada primitif tanda tangan atau hash buatan sendiri di sini.
 
 pub mod address;
 pub mod hex;
+pub mod kem;
 pub mod key_manager;
 pub mod mldsa;
 pub mod sha3;
@@ -24,6 +25,8 @@ pub enum CryptoError {
     Entropy,
     /// Penandatanganan gagal, atau tanda tangan hasil tidak lolos verifikasi ulang.
     Signing,
+    /// Pertukaran kunci gagal karena masukan lawan tidak sah.
+    KeyExchange,
 }
 
 impl std::fmt::Display for CryptoError {
@@ -31,6 +34,7 @@ impl std::fmt::Display for CryptoError {
         match self {
             Self::Entropy => write!(f, "sumber entropi sistem operasi gagal"),
             Self::Signing => write!(f, "penandatanganan gagal"),
+            Self::KeyExchange => write!(f, "pertukaran kunci gagal"),
         }
     }
 }

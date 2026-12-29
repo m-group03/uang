@@ -60,7 +60,19 @@ pub struct ChainManager {
     state: State,
     pow: PowHasher,
     approved: HashSet<Hash256>,
+    /// Blok yang PoW-nya sudah diperiksa saat sinkronisasi header, agar tidak dihitung dua kali.
+    pow_done: HashSet<Hash256>,
 }
+
+/// Potongan akhir sebuah rantai header: konteks untuk memeriksa header berikutnya.
+#[derive(Debug, Clone)]
+pub struct HeaderTail {
+    /// Dari yang tertua ke yang terbaru; cukup untuk median waktu dan difficulty.
+    pub headers: Vec<BlockHeader>,
+    pub chain_work: U256,
+}
+
+const MAX_POW_DONE: usize = 100_000;
 
 /// Rantai aktif beserta UTXO-nya; selalu konsisten satu sama lain.
 struct State {
@@ -106,6 +118,7 @@ impl ChainManager {
             index,
             store,
             approved: HashSet::new(),
+            pow_done: HashSet::new(),
         };
         for (is_block, hash) in entries {
             if is_block {
@@ -164,6 +177,54 @@ impl ChainManager {
         (self.state.utxo.total_value(), max_supply_at(&self.params, self.height()))
     }
 
+    pub fn is_invalid(&self, h: &Hash256) -> bool {
+        self.index.get(h).is_some_and(|e| e.invalid)
+    }
+    pub fn is_active(&self, h: &Hash256) -> bool {
+        self.header(h).is_some_and(|x| self.hash_at(x.height) == Some(*h))
+    }
+    /// Catat hasil pemeriksaan PoW yang dilakukan di luar kunci node.
+    pub fn note_pow(&mut self, proof: VerifiedPow) {
+        if self.pow_done.len() >= MAX_POW_DONE {
+            self.pow_done.clear();
+        }
+        self.pow_done.insert(proof.block_hash());
+    }
+    pub fn pow_noted(&self, h: &Hash256) -> bool {
+        self.pow_done.contains(h)
+    }
+    /// Konteks untuk header yang menyambung ke `h`.
+    pub fn header_tail(&self, h: &Hash256) -> Option<HeaderTail> {
+        let chain_work = self.index.get(h)?.chain_work;
+        let mut headers = Vec::new();
+        let mut at = *h;
+        while headers.len() < self.params.median_time_span.max(2) {
+            let Some(x) = self.header(&at) else { break };
+            headers.push(*x);
+            at = x.prev;
+        }
+        headers.reverse();
+        Some(HeaderTail { headers, chain_work })
+    }
+    /// Hash rantai aktif dari ujung ke genesis, makin renggang makin dalam.
+    pub fn locator(&self) -> Vec<Hash256> {
+        let (mut v, mut h, mut step) = (vec![], self.height(), 1);
+        while h > 0 {
+            v.push(self.state.active[h as usize]);
+            if v.len() >= 10 {
+                step *= 2;
+            }
+            h = h.saturating_sub(step);
+        }
+        v.push(self.params.genesis_hash);
+        v
+    }
+    /// Header rantai aktif setelah hash pertama di `locator` yang kita kenal.
+    pub fn headers_after(&self, locator: &[Hash256], max: usize) -> Vec<BlockHeader> {
+        let from = locator.iter().find(|h| self.is_active(h)).and_then(|h| self.header(h)).map_or(0, |h| h.height);
+        self.state.active.iter().skip(from as usize + 1).take(max).filter_map(|h| self.header(h)).copied().collect()
+    }
+
     pub fn accept_block(&mut self, block: Block, now: u64) -> Result<Accepted, ChainError> {
         self.accept(block, Some(now))
     }
@@ -192,7 +253,10 @@ impl ChainManager {
             median_time_past: mtp,
             now,
         };
-        check_header(&self.params, &block.header, &ctx, &mut self.pow)?;
+        check_header_rules(&self.params, &block.header, &ctx)?;
+        if !self.pow_done.remove(&hash) {
+            verify_pow(&block.header, &mut self.pow)?;
+        }
         check_block_structure(&self.params, &block)?;
 
         if prev == self.tip().0 {

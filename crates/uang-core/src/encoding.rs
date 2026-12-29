@@ -13,6 +13,8 @@ pub enum DecodeError {
     TooMany,
     /// Id algoritma tanda tangan tidak dikenal.
     UnknownAlgorithm(u8),
+    /// Penanda jenis tidak dikenal.
+    UnknownTag(u8),
 }
 impl std::fmt::Display for DecodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

@@ -70,13 +70,25 @@ pub struct HeaderContext<'a> {
     pub now: Option<u64>,
 }
 
-/// Pemeriksaan murah lebih dulu; PoW (paling mahal) terakhir.
-pub fn check_header(
-    p: &ChainParams,
-    h: &BlockHeader,
-    ctx: &HeaderContext<'_>,
-    pow: &mut PowHasher,
-) -> Result<(), E> {
+/// Bukti bahwa PoW sebuah header sudah dihitung dan memenuhi `bits`-nya sendiri.
+/// Hanya bisa dibuat oleh [`verify_pow`], jadi tidak mungkin dipalsukan pemanggil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VerifiedPow(uang_core::Hash256);
+
+impl VerifiedPow {
+    /// Id blok yang PoW-nya sudah diperiksa.
+    pub fn block_hash(&self) -> uang_core::Hash256 {
+        self.0
+    }
+}
+
+pub fn verify_pow(h: &BlockHeader, pow: &mut PowHasher) -> Result<VerifiedPow, E> {
+    if pow.check(h) { Ok(VerifiedPow(h.hash())) } else { Err(E::InsufficientWork) }
+}
+
+/// Semua aturan header kecuali PoW, yang mahal dan diperiksa terpisah dengan [`verify_pow`].
+/// Header baru sah bila KEDUANYA lulus.
+pub fn check_header_rules(p: &ChainParams, h: &BlockHeader, ctx: &HeaderContext<'_>) -> Result<(), E> {
     if h.version != BLOCK_VERSION {
         return Err(E::BadVersion);
     }
@@ -94,9 +106,6 @@ pub fn check_header(
     }
     if ctx.now.is_some_and(|now| h.timestamp > now.saturating_add(p.max_future_drift)) {
         return Err(E::TimeTooNew);
-    }
-    if !pow.check(h) {
-        return Err(E::InsufficientWork);
     }
     Ok(())
 }

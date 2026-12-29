@@ -98,9 +98,14 @@ impl BlockIndex {
             times.push(e.header.timestamp);
             h = e.header.prev;
         }
-        times.sort_unstable();
-        times.get(times.len() / 2).copied()
+        median(times)
     }
+}
+
+/// Median atas (elemen ke-n/2 setelah diurutkan).
+pub fn median(mut times: Vec<u64>) -> Option<u64> {
+    times.sort_unstable();
+    times.get(times.len() / 2).copied()
 }
 
 #[cfg(test)]

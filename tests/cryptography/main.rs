@@ -119,3 +119,34 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn nist_mlkem768() {
+    use fips203::ml_kem_768::{CipherText, DecapsKey, EncapsKey, KG};
+    use fips203::traits::{Decaps, Encaps, KeyGen, SerDes};
+    let v: Value = serde_json::from_str(include_str!("vectors/mlkem768.json")).unwrap();
+    let group = |k: &str| v[k].as_array().unwrap().clone();
+    assert_eq!(["keygen", "encaps", "decaps", "dk_check", "ek_check"].map(|k| group(k).len()), [25, 25, 10, 10, 10]);
+    for t in group("keygen") {
+        let (ek, dk) = KG::keygen_from_seed(arr(&t, "d"), arr(&t, "z"));
+        assert_eq!((ek.into_bytes().to_vec(), dk.into_bytes().to_vec()), (bytes(&t, "ek"), bytes(&t, "dk")));
+    }
+    for t in group("encaps") {
+        let (k, c) = EncapsKey::try_from_bytes(arr(&t, "ek")).unwrap().encaps_from_seed(&arr(&t, "m"));
+        assert_eq!((k.into_bytes().to_vec(), c.into_bytes().to_vec()), (bytes(&t, "k"), bytes(&t, "c")));
+    }
+    // Termasuk ciphertext yang diubah: hasilnya harus rahasia semu yang ditentukan standar.
+    for t in group("decaps") {
+        let c = CipherText::try_from_bytes(arr(&t, "c")).unwrap();
+        let k = DecapsKey::try_from_bytes(arr(&t, "dk")).unwrap().try_decaps(&c).unwrap();
+        assert_eq!(k.into_bytes().to_vec(), bytes(&t, "k"), "tcId {}", t["tcId"]);
+    }
+    for t in group("ek_check") {
+        let ok = <[u8; 1184]>::try_from(bytes(&t, "ek")).is_ok_and(|b| EncapsKey::try_from_bytes(b).is_ok());
+        assert_eq!(ok, t["testPassed"].as_bool().unwrap(), "tcId {}", t["tcId"]);
+    }
+    for t in group("dk_check") {
+        let ok = <[u8; 2400]>::try_from(bytes(&t, "dk")).is_ok_and(|b| DecapsKey::try_from_bytes(b).is_ok());
+        assert_eq!(ok, t["testPassed"].as_bool().unwrap(), "tcId {}", t["tcId"]);
+    }
+}

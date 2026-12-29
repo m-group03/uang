@@ -23,8 +23,13 @@ UANG memakai kriptografi yang **dirancang** tahan komputer kuantum. Itu bukan kl
 | Pencetakan koin, overflow | Aritmetika terperiksa, `overflow-checks` aktif di rilis, audit suplai | |
 | Manipulasi waktu | Median 11 blok, batas 600 detik, ASERT | |
 | Blok atau transaksi cacat | Enkode kanonik, batas alokasi, uji data acak, urutan pemeriksaan murah ke mahal | Fuzzing terpandu cakupan berjalan lama |
-| Header palsu tanpa kerja | `bits`, waktu, dan induk dicek sebelum PoW (5 ms) | Sanksi peer (Tahap 5) |
-| Sybil, eclipse, DoS jaringan | | Semuanya: **belum ada jaringan** (Tahap 5) |
+| Header palsu tanpa kerja | `bits`, waktu, dan induk dicek sebelum PoW (5 ms); pengirim diblokir 24 jam | |
+| Sybil | Batas sambungan per IP dan per kelompok jaringan; penggusuran mengenai kelompok terpadat | Penyerang dengan banyak /16 berbeda tetap mampu, hanya lebih mahal |
+| Eclipse | Buku alamat berkeranjang, sambungan keluar dari kelompok berbeda, jangkar, rotasi saat ujung macet, peringatan operator | Keragaman ASN; uji di internet nyata (Tahap 9). Dengan satu bootstrap saja, node baru bergantung pada kejujurannya |
+| Banjir pesan, memori, slowloris | Batas laju, batas antrean dan ukuran, tenggat jabat tangan dan pesan, 64 jabat tangan bersamaan | Banjir lalu lintas mentah harus ditahan penyedia jaringan |
+| Rantai murah atau blok ditahan | Isi blok hanya diunduh setelah kerjanya terbukti lebih besar; unduhan macet dialihkan | |
+| Penyadapan antar node | Kanal hibrida ML-KEM-768 + X25519, ChaCha20-Poly1305 | **Identitas peer tidak diautentikasi**: penyerang aktif di jalur bisa menjadi perantara. Ia tidak bisa memalsukan blok atau transaksi. Asal transaksi masih bisa ditebak pengamat yang tersambung ke banyak node |
+| Partisi jaringan | Pulih sendiri ke rantai dengan kerja terbesar | Partisi lebih dari 720 blok (sekitar sehari) ditahan sampai operator menyetujui |
 | Pencurian seed | Dihapus dari memori saat drop, tidak muncul di log | `keygen` menyimpan seed **tanpa enkripsi**; hanya untuk devnet sampai Tahap 6 |
 
 ## Library kriptografi
@@ -37,13 +42,15 @@ Tidak ada implementasi Rust murni untuk ML-DSA yang kami temukan sudah diaudit s
 | ml-dsa 0.1.3 (RustCrypto) | README-nya menyatakan belum pernah diaudit |
 | libcrux-ml-dsa 0.0.13 | Sebagian terverifikasi formal, tetapi pernah menerima tanda tangan yang harus ditolak (RUSTSEC-2026-0077, -0125) |
 
+Kanal antar node memakai fips203 0.5.0 (lulus 80 vektor NIST ML-KEM-768, belum diaudit), x25519-dalek 3, dan chacha20poly1305 0.10.1. Cacat di sini membuka isi lalu lintas, bukan dana.
+
 **Pelajaran penting:** bug verifikasi seperti itu bukan sekadar risiko pemalsuan. Bila dua versi library memberi putusan berbeda, jaringan terbelah. Karena itu:
 
 - versi library kriptografi dikunci persis (`=`), dan menaikkannya diperlakukan sebagai perubahan konsensus;
 - tes membandingkan putusan ketiga library pada vektor NIST dan ratusan tanda tangan yang dirusak;
 - setiap tanda tangan baru diverifikasi ulang sebelum dikeluarkan.
 
-Brief meminta tidak mengandalkan library kriptografi yang tidak diaudit. Syarat itu **belum terpenuhi** dan menjadi penghalang mainnet: `fips204`, `fips205`, dan UangHash harus masuk cakupan audit Tahap 11.
+Brief meminta tidak mengandalkan library kriptografi yang tidak diaudit. Syarat itu **belum terpenuhi** dan menjadi penghalang mainnet: `fips203`, `fips204`, `fips205`, dan UangHash harus masuk cakupan audit Tahap 11.
 
 ## Melaporkan celah
 

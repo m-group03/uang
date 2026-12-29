@@ -1,0 +1,22 @@
+[package]
+name = "uang-network"
+description = "Jaringan P2P UANG"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "uang-p2p"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+uang-crypto.workspace = true
+uang-core.workspace = true
+uang-consensus.workspace = true
+uang-node.workspace = true
+chacha20poly1305.workspace = true
+getrandom.workspace = true

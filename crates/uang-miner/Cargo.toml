@@ -15,3 +15,4 @@ uang-core.workspace = true
 uang-consensus.workspace = true
 uang-storage.workspace = true
 uang-node.workspace = true
+uang-network.workspace = true

@@ -6,6 +6,7 @@ members = [
     "crates/uang-consensus",
     "crates/uang-storage",
     "crates/uang-node",
+    "crates/uang-network",
     "crates/uang-miner",
     "tests",
 ]
@@ -21,6 +22,11 @@ license = "MIT"
 [workspace.dependencies]
 fips204 = { version = "=0.5.2", default-features = false, features = ["default-rng", "ml-dsa-65"] }
 fips205 = { version = "=0.5.0", default-features = false, features = ["default-rng", "slh-dsa-shake-128s"] }
+fips203 = { version = "=0.5.0", default-features = false, features = ["default-rng", "ml-kem-768"] }
+# 5.1+ wajib: RUSTSEC-2026-0620.
+curve25519-dalek = { version = "5.1.1", default-features = false }
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
+chacha20poly1305 = { version = "0.10.1", default-features = false }
 sha3 = { version = "=0.10.9", default-features = false }
 keccak = { version = "=0.1.6", default-features = false }
 getrandom = "0.2"
@@ -30,6 +36,7 @@ uang-core = { path = "crates/uang-core" }
 uang-consensus = { path = "crates/uang-consensus" }
 uang-storage = { path = "crates/uang-storage" }
 uang-node = { path = "crates/uang-node" }
+uang-network = { path = "crates/uang-network" }
 uang-miner = { path = "crates/uang-miner" }
 
 [workspace.lints.rust]
