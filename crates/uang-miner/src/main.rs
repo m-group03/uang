@@ -1,0 +1,177 @@
+//! uang-miner: solo mining langsung pada direktori data lokal.
+//! Sambungan ke node lain lewat jaringan menyusul di Tahap 5.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use uang_consensus::{difficulty::relative_difficulty, subsidy::block_subsidy, ChainParams};
+use uang_core::format_amount;
+use uang_crypto::{hex, Address, MasterSeed, SigAlg};
+use uang_node::Node;
+
+const HELP: &str = "\
+uang-miner - penambang solo UANG
+
+  uang-miner keygen --out BERKAS [--alg mldsa65|slhdsa128s] [--network devnet]
+      Buat seed baru dan tampilkan alamatnya. Seed TIDAK terenkripsi: khusus devnet.
+  uang-miner mine --address ALAMAT [--data DIR] [--blocks N] [--threads N] [--network devnet]
+      Tambang N blok (bawaan: terus sampai dihentikan).
+  uang-miner status [--data DIR] [--network devnet]
+      Validasi ulang seluruh rantai dari genesis dan periksa suplai.";
+
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+struct Args(Vec<String>);
+impl Args {
+    /// Ambil `--nama nilai` dan keluarkan dari daftar.
+    fn take(&mut self, name: &str) -> Res<Option<String>> {
+        let Some(i) = self.0.iter().position(|a| a == name) else { return Ok(None) };
+        if i + 1 >= self.0.len() {
+            return Err(format!("{name} butuh nilai").into());
+        }
+        self.0.remove(i);
+        Ok(Some(self.0.remove(i)))
+    }
+    fn finish(self) -> Res<()> {
+        match self.0.first() {
+            Some(a) => Err(format!("argumen tidak dikenal: {a}").into()),
+            None => Ok(()),
+        }
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).expect("jam sistem sebelum 1970").as_secs()
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("Gagal: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Res<()> {
+    let mut argv: Vec<_> = std::env::args().skip(1).collect();
+    if argv.is_empty() || argv.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{HELP}");
+        return Ok(());
+    }
+    let cmd = argv.remove(0);
+    let mut a = Args(argv);
+    let net = a.take("--network")?.unwrap_or_else(|| "devnet".into());
+    let params = ChainParams::by_name(&net).ok_or("jaringan tidak dikenal (devnet atau regtest)")?;
+    let data = a.take("--data")?.map_or_else(|| PathBuf::from(format!("uang-data-{net}")), PathBuf::from);
+    match cmd.as_str() {
+        "keygen" => {
+            let out = a.take("--out")?.ok_or("--out wajib diisi")?;
+            let alg = match a.take("--alg")?.as_deref() {
+                None | Some("mldsa65") => SigAlg::MlDsa65,
+                Some("slhdsa128s") => SigAlg::SlhDsaShake128s,
+                Some(_) => return Err("--alg harus mldsa65 atau slhdsa128s".into()),
+            };
+            a.finish()?;
+            keygen(&params, Path::new(&out), alg)
+        }
+        "mine" => {
+            let addr = a.take("--address")?.ok_or("--address wajib diisi")?;
+            let addr = Address::decode(&addr, params.hrp)?;
+            let blocks = a.take("--blocks")?.map(|s| s.parse()).transpose()?;
+            let threads = match a.take("--threads")? {
+                Some(s) => s.parse()?,
+                None => std::thread::available_parallelism()?.get(),
+            };
+            a.finish()?;
+            mine(params, &data, addr, blocks, threads)
+        }
+        "status" => {
+            a.finish()?;
+            status(params, &data)
+        }
+        _ => Err(format!("perintah tidak dikenal: {cmd}\n\n{HELP}").into()),
+    }
+}
+
+fn keygen(p: &ChainParams, out: &Path, alg: SigAlg) -> Res<()> {
+    let seed = MasterSeed::generate()?;
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let mut f = o.open(out).map_err(|e| format!("tidak bisa membuat {}: {e}", out.display()))?;
+    writeln!(f, "{}", hex::encode(seed.expose()))?;
+    f.sync_all()?;
+    println!("Seed disimpan di {} (tidak terenkripsi, khusus {})", out.display(), p.name);
+    println!("Alamat: {}", seed.derive(alg, 0, 0).address().encode(p.hrp));
+    Ok(())
+}
+
+fn mine(p: ChainParams, data: &Path, addr: Address, blocks: Option<u32>, threads: usize) -> Res<()> {
+    let mut node = Node::open(p.clone(), data)?;
+    println!("Jaringan {}, tinggi {}, {threads} thread, {} MiB per thread", p.name, node.chain.height(), p.pow.memory_bytes() >> 20);
+    let (stop, hashes, start) = (AtomicBool::new(false), AtomicU64::new(0), Instant::now());
+    let mut found = 0;
+    while blocks.is_none_or(|n| found < n) {
+        let mut b = node.block_template(addr, vec![], now());
+        // Perbarui stempel waktu setiap 30 detik agar difficulty mengikuti waktu nyata.
+        let solved = std::thread::scope(|s| {
+            let (tx, rx) = std::sync::mpsc::channel::<()>();
+            let stop = &stop;
+            s.spawn(move || {
+                if rx.recv_timeout(Duration::from_secs(30)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                    stop.store(true, Relaxed);
+                }
+            });
+            let r = uang_miner::mine(p.pow, &b.header, threads, stop, &hashes);
+            drop(tx);
+            r
+        });
+        stop.store(false, Relaxed);
+        let Some(header) = solved else { continue };
+        b.header = header;
+        let value: u64 = b.transactions[0].outputs.iter().map(|o| o.value).sum();
+        let hash = b.hash();
+        node.submit_block(b, now())?;
+        found += 1;
+        println!(
+            "Blok {} | {:.16}... | difficulty {:.2} | {:.0} H/s | hadiah {} (subsidi {})",
+            header.height,
+            hash.to_string(),
+            relative_difficulty(&p, header.bits),
+            hashes.load(Relaxed) as f64 / start.elapsed().as_secs_f64(),
+            format_amount(value),
+            format_amount(block_subsidy(&p, header.height)),
+        );
+    }
+    Ok(())
+}
+
+fn status(p: ChainParams, data: &Path) -> Res<()> {
+    if !data.exists() {
+        return Err(format!("direktori data {} tidak ada", data.display()).into());
+    }
+    let t = Instant::now();
+    let node = Node::open(p.clone(), data)?;
+    let (hash, tip) = node.chain.tip();
+    let (actual, cap) = node.chain.supply();
+    println!("Jaringan        : {}", p.name);
+    println!("Tinggi          : {} (divalidasi ulang dalam {:.1} detik)", tip.height, t.elapsed().as_secs_f64());
+    println!("Ujung           : {hash}");
+    println!("Difficulty      : {:.2} (berikutnya {:.2})", relative_difficulty(&p, tip.bits), relative_difficulty(&p, node.chain.next_bits()));
+    println!("UTXO            : {}", node.chain.utxo().len());
+    println!("Suplai (UTXO)   : {}", format_amount(u64::try_from(actual)?));
+    println!("Batas (rumus)   : {}", format_amount(cap));
+    if actual > u128::from(cap) {
+        return Err("suplai melebihi batas!".into());
+    }
+    println!("Pemeriksaan suplai: LULUS");
+    Ok(())
+}

@@ -1,0 +1,4 @@
+[advisories]
+# proc-macro-error2 (tidak dirawat, bukan celah) hanya ditarik oleh libcrux-ml-dsa, yang dipakai
+# sebagai pembanding di tests/. Tidak ada di biner. Periksa: cargo tree -p uang-miner -e normal
+ignore = ["RUSTSEC-2026-0173"]

@@ -1,0 +1,50 @@
+# Keamanan UANG
+
+UANG memakai kriptografi yang **dirancang** tahan komputer kuantum. Itu bukan klaim kebal. Belum ada audit independen atas kode ini.
+
+## Ancaman kuantum
+
+| Ancaman | Dampak pada UANG | Mitigasi | Risiko tersisa |
+|---|---|---|---|
+| Algoritma Shor | Mematahkan ECDSA/RSA; tidak berlaku untuk kisi dan hash | Tidak ada ECDSA di mana pun | Terobosan baru terhadap kisi |
+| Algoritma Grover | Pencarian preimage SHAKE256 256-bit menjadi sekitar 2¹²⁸ langkah kuantum | Keluaran 256 bit | Praktis tidak ada |
+| Grover untuk mining | Penambang kuantum mendapat percepatan kuadratik | Sirkuit harus memuat 2 MiB keadaan, sehingga sangat mahal | Keuntungan bagi pemilik mesin kuantum besar di masa jauh |
+| Tabrakan hash | Sekitar 2¹²⁸ klasik | Domain terpisah, keluaran 256 bit | Praktis tidak ada |
+| Serangan pada tanda tangan | Pemalsuan bila ML-DSA melemah | SLH-DSA berbasis hash tersedia sejak genesis; jadwal algoritma | Dana di alamat ML-DSA harus sempat dipindahkan |
+| Kunci terekspos lama | Kunci publik di rantai bisa diserang bertahun-tahun | Alamat hanya memuat hash; anjuran satu alamat sekali pakai | Pemakaian ulang alamat |
+| Downgrade | Penyerang memaksa algoritma lemah | Id algoritma ikut di-hash ke alamat dan disimpan di output | Tidak diketahui |
+
+## Ancaman klasik
+
+| Ancaman | Mitigasi sekarang | Belum ada |
+|---|---|---|
+| Serangan 51% | Aturan kerja terbesar, penahanan reorganisasi > 720 blok | **Risiko terbesar.** Jaringan kecil dengan PoW CPU mudah dikalahkan oleh cloud sewaan atau botnet. Tidak ada solusi selain hashrate jujur yang besar |
+| Pembelanjaan ganda, replay | Aturan UTXO; hash genesis di setiap tanda tangan | |
+| Pencetakan koin, overflow | Aritmetika terperiksa, `overflow-checks` aktif di rilis, audit suplai | |
+| Manipulasi waktu | Median 11 blok, batas 600 detik, ASERT | |
+| Blok atau transaksi cacat | Enkode kanonik, batas alokasi, uji data acak, urutan pemeriksaan murah ke mahal | Fuzzing terpandu cakupan berjalan lama |
+| Header palsu tanpa kerja | `bits`, waktu, dan induk dicek sebelum PoW (5 ms) | Sanksi peer (Tahap 5) |
+| Sybil, eclipse, DoS jaringan | | Semuanya: **belum ada jaringan** (Tahap 5) |
+| Pencurian seed | Dihapus dari memori saat drop, tidak muncul di log | `keygen` menyimpan seed **tanpa enkripsi**; hanya untuk devnet sampai Tahap 6 |
+
+## Library kriptografi
+
+Tidak ada implementasi Rust murni untuk ML-DSA yang kami temukan sudah diaudit secara independen dan menyeluruh (Desember 2026):
+
+| Library | Catatan |
+|---|---|
+| **fips204 0.5.2, fips205 0.5.0 (dipakai)** | Rust tanpa `unsafe`. Tidak menyebut audit pihak luar. RUSTSEC-2026-0682 dan -0707 sudah diperbaiki di versi ini |
+| ml-dsa 0.1.3 (RustCrypto) | README-nya menyatakan belum pernah diaudit |
+| libcrux-ml-dsa 0.0.13 | Sebagian terverifikasi formal, tetapi pernah menerima tanda tangan yang harus ditolak (RUSTSEC-2026-0077, -0125) |
+
+**Pelajaran penting:** bug verifikasi seperti itu bukan sekadar risiko pemalsuan. Bila dua versi library memberi putusan berbeda, jaringan terbelah. Karena itu:
+
+- versi library kriptografi dikunci persis (`=`), dan menaikkannya diperlakukan sebagai perubahan konsensus;
+- tes membandingkan putusan ketiga library pada vektor NIST dan ratusan tanda tangan yang dirusak;
+- setiap tanda tangan baru diverifikasi ulang sebelum dikeluarkan.
+
+Brief meminta tidak mengandalkan library kriptografi yang tidak diaudit. Syarat itu **belum terpenuhi** dan menjadi penghalang mainnet: `fips204`, `fips205`, dan UangHash harus masuk cakupan audit Tahap 11.
+
+## Melaporkan celah
+
+Jangan buka laporan publik. Alamat pelaporan privat harus ditetapkan sebelum testnet publik.

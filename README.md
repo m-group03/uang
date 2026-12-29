@@ -1,0 +1,41 @@
+# UANG
+
+Blockchain Layer-1 independen: Proof of Work, UTXO transparan, tanda tangan post-quantum NIST sejak genesis, suplai maksimum 21 juta, tanpa premine. Ditulis dalam Rust.
+
+**Status: pengembangan awal. Hanya ada devnet lokal. Belum diaudit. Jangan dipakai untuk menyimpan nilai.** Kode sengaja tidak memuat parameter mainnet.
+
+## Yang sudah berjalan
+
+| Tahap | Isi | Status |
+|---|---|---|
+| 1. Riset dan arsitektur | `docs/` | Selesai, terbuka untuk ditinjau |
+| 2. Fondasi kriptografi | `uang-crypto` | Selesai, lulus vektor NIST |
+| 3. Inti blockchain | `uang-core`, `uang-storage`, `uang-node` (pustaka) | Selesai untuk devnet |
+| 4. Konsensus dan mining | `uang-consensus`, `uang-miner` | Selesai untuk devnet lokal |
+| 5 sampai 13 | jaringan P2P, wallet, daemon node, RPC, explorer, aplikasi, testnet, audit, mainnet | **Belum ada** |
+
+Folder `uang-network`, `uang-wallet`, `uang-rpc`, `uang-explorer`, dan `apps/` baru dibuat ketika isinya nyata. Kriteria kelulusan tiap tahap ada di [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Coba sendiri
+
+Butuh Rust 1.89 atau lebih baru.
+
+```sh
+./scripts/build.sh
+./target/release/uang-miner keygen --out devnet.seed
+./target/release/uang-miner mine --address ALAMAT_ANDA --blocks 10
+./target/release/uang-miner status
+```
+
+`status` memvalidasi ulang seluruh rantai dari genesis dan membandingkan jumlah koin yang ada dengan rumus penerbitan.
+
+Pengujian: `./scripts/test.sh`
+
+## Dokumen
+
+- [TECHNICAL_SPEC](docs/TECHNICAL_SPEC.md): aturan lengkap, cukup untuk menulis implementasi kedua
+- [ARCHITECTURE](docs/ARCHITECTURE.md): modul dan rancangan tahap berikutnya
+- [TOKENOMICS](docs/TOKENOMICS.md), [SECURITY](docs/SECURITY.md), [WHITEPAPER](docs/WHITEPAPER.md), [NODE_SETUP](docs/NODE_SETUP.md), [ROADMAP](docs/ROADMAP.md)
+- [CONTRIBUTING](CONTRIBUTING.md): cara mengusulkan perubahan protokol
+
+Lisensi: MIT.

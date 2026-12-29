@@ -1,0 +1,16 @@
+[package]
+name = "uang-node"
+description = "Chain manager dan mempool UANG"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+uang-crypto.workspace = true
+uang-core.workspace = true
+uang-consensus.workspace = true
+uang-storage.workspace = true

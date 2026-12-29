@@ -1,0 +1,42 @@
+# Peta Jalan dan Kriteria Kelulusan
+
+Tahap berikutnya baru dimulai setelah semua kriteria tahap sebelumnya terpenuhi.
+
+**1. Riset dan arsitektur**
+- [x] Setiap parameter konsensus punya nilai dan alasan
+- [x] Threat model kuantum dan klasik
+- [x] Spesifikasi cukup untuk implementasi kedua (`scripts/verify_vectors.py` cocok)
+
+**2. Fondasi kriptografi**
+- [x] Lulus 93 vektor NIST ACVP (ML-DSA-65 dan SLH-DSA-SHAKE-128s)
+- [x] Putusan verifikasi sama dengan dua implementasi ML-DSA lain
+- [x] Tanda tangan rusak, panjang salah, dan konteks salah ditolak tanpa panik
+
+**3. Inti blockchain**
+- [x] Setiap aturan transaksi dan blok punya tes yang melanggarnya
+- [x] Reorganisasi mengembalikan UTXO secara persis; cabang tidak sah tidak merusak rantai
+- [x] Pulih dari penulisan yang terpotong; kerusakan di tengah berkas dilaporkan
+
+**4. Konsensus dan mining**
+- [x] Miner menghasilkan rantai devnet yang lolos validasi ulang dari genesis
+- [x] Suplai UTXO sama dengan rumus
+- [x] Difficulty kembali ke 120 detik setelah perubahan hashrate 10×
+- [ ] Tinjauan UangHash oleh kriptografer independen (**wajib sebelum testnet publik**)
+
+**5. Jaringan P2P**: tiga node atau lebih sinkron tanpa server pusat; partisi pulih sendiri; peer jahat diblokir; uji eclipse dan banjir pesan.
+
+**6. Wallet**: buat, terima, kirim, cadangkan, pulihkan; tanda tangan offline ujung ke ujung; seed terenkripsi.
+
+**7. Full node**: daemon stabil 7 hari; restart cepat dengan UTXO di disk; RPC terdokumentasi.
+
+**8. Explorer**: semua data dapat dicocokkan dengan full node.
+
+**9. Devnet privat**: minimal 5 node di lokasi berbeda selama 2 minggu; ukur propagasi blok dan tetapkan jarak blok final.
+
+**10. Testnet publik**: peserta luar, minimal 3 bulan, program pelaporan celah.
+
+**11. Audit keamanan**: pihak independen untuk konsensus, kriptografi, dan jaringan; semua temuan berat ditutup.
+
+**12. Kesiapan mainnet**: genesis dan difficulty awal ditetapkan terbuka; build dapat direproduksi oleh pihak lain; tinjauan hukum.
+
+**13. Perluasan jaringan independen**: operator node, bootstrap, dan cermin kode di luar tim awal.
