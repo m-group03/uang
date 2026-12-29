@@ -6,4 +6,4 @@ cd "$(dirname "$0")/.."
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=/uang --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
 export SOURCE_DATE_EPOCH=0
 cargo build --release --locked
-sha256sum target/release/uang-miner target/release/uang-p2p target/release/uang-wallet
+sha256sum target/release/uang-miner target/release/uang-node target/release/uang-wallet

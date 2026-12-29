@@ -6,20 +6,38 @@
 uang-crypto      tanda tangan, hash, kunci, alamat          (ada)
    └─ uang-core       blok, transaksi, Merkle, pohon rantai (ada)
         └─ uang-consensus  PoW, difficulty, subsidi, validasi (ada)
-             └─ uang-storage   log blok, UTXO, undo          (ada)
-                  └─ uang-node     chain manager, mempool     (pustaka ada; daemon Tahap 7)
-                       ├─ uang-miner    mining solo           (ada)
-                       ├─ uang-network  P2P                   (ada)
-                       ├─ uang-rpc      API                   (Tahap 7)
-                       └─ uang-explorer                       (Tahap 8)
-uang-wallet      hanya bergantung pada crypto dan core        (ada)
+             └─ uang-storage   log blok, basis data UTXO     (ada)
+                  └─ uang-node     chain manager, mempool     (ada)
+                       └─ uang-network  P2P                   (ada)
+                            └─ uang-rpc    API, daemon uang-node (ada)
+                                 ├─ uang-miner    mining solo (ada)
+                                 └─ uang-explorer             (Tahap 8)
+uang-wallet      inti hanya bergantung pada crypto dan core   (ada)
 ```
 
 Aturan: `uang-consensus` bebas I/O dan deterministik; `unsafe` dilarang di seluruh workspace; blok yang ditolak tidak boleh mengubah state (diuji).
 
+Biner `uang-node` berada di crate `uang-rpc`, karena daemon membutuhkan jaringan dan RPC, sedangkan keduanya bergantung pada pustaka `uang-node`.
+
 ## Keputusan penyimpanan
 
-Sekarang: satu log blok append-only dengan checksum dan fsync, UTXO dan data undo di memori, dan validasi ulang penuh saat dibuka. Sederhana dan mudah diaudit, tetapi waktu buka tumbuh sekitar 5,4 ms per blok dan memori mengikuti jumlah UTXO. Tahap 7 menggantinya dengan basis data di disk untuk UTXO dan undo. Kandidat: `redb` (Rust murni) atau RocksDB (matang, C++). Rekomendasi: `redb`, setelah diuji crash.
+Dua lapis, dengan peran yang tegas:
+
+1. **Log blok** (`blocks-00000.log`, segmen 64 MB) adalah sumber kebenaran: append-only, checksum per rekaman, fsync sebelum blok diakui.
+2. **`state.redb`** hanya turunannya: UTXO, data undo, indeks blok, dan indeks arsip. Bisa dihapus kapan saja dan dibangun ulang dengan `--reindex`.
+
+Setiap blok atau reorganisasi adalah satu transaksi basis data: berlaku seluruhnya atau tidak sama sekali. Basis data mencatat posisi log terakhir yang sudah diterapkan; setelah mati mendadak, node memutar ulang sisa log. Bila basis data mencatat lebih banyak daripada isi log, node menolak berjalan dan menyarankan `--reindex`.
+
+`redb` dipilih daripada RocksDB karena murni Rust tanpa kode C++, sehingga lebih mudah diaudit. Risikonya: lebih muda, dan kerusakan diam-diam di dalamnya tidak terdeteksi checksum log. Penangkalnya `uang-miner status`, yang menghitung ulang semuanya dari log tanpa menyentuh basis data node.
+
+Pengukuran 29 Desember 2026, regtest (PoW ringan, satu transaksi per blok):
+
+| Blok | Buka ulang | Bangun ulang |
+|---|---|---|
+| 2.000 | 6 ms | 0,19 detik |
+| 20.000 | 52 ms | 2,1 detik |
+
+Di devnet, bangun ulang ditambah sekitar 5 ms PoW per blok, sedangkan buka ulang tidak. Header semua blok masih dimuat ke memori.
 
 ## Jaringan (`uang-network`)
 
@@ -50,10 +68,23 @@ Ditunda: blok ringkas. Tanda tangan ML-DSA membuat blok penuh sampai 2 MB dikiri
 
 ML-DSA dan SLH-DSA tidak mengenal turunan kunci publik seperti xpub Bitcoin. Karena itu 200 alamat dibuat di muka, dan perangkat online hanya memegang daftarnya. Akibatnya, alamat bisa habis dan harus ditambah dengan `extend` di perangkat yang memegang seed.
 
-Perintah jaringan menjalankan node penuh sendiri. Lebih lambat daripada bertanya ke server, tetapi tidak ada pihak yang mengetahui alamat pengguna atau bisa memalsukan saldo. Tahap 7 menambahkan RPC agar wallet dapat memakai node lokal yang sudah berjalan.
+Perintah jaringan memakai node milik pengguna: yang sudah berjalan (`--node`, lewat RPC lokal) atau node penuh di dalam proses wallet. Lewat RPC pun wallet mengambil blok mentah dan menghitung saldonya sendiri, jadi daftar alamat tidak pernah dikirim. Kekurangannya, setiap perintah membaca seluruh rantai; pemindaian bertahap menyusul bersama aplikasi grafis.
 
 Dukungan hardware wallet bergantung pada perangkat yang mendukung ML-DSA; berkas `prepare` dan `sign` adalah protokol yang dapat mereka pakai.
 
-## Tahap 7 dan 8
+## Daemon dan RPC (`uang-rpc`)
 
-Daemon `uang-node` dengan mode penuh, arsip, pangkas, dan bootstrap. RPC hanya di localhost secara bawaan, dengan autentikasi. Explorer membaca dari full node milik penggunanya dan menampilkan bukti Merkle, sehingga tidak menjadi sumber kebenaran.
+| Berkas | Isi |
+|---|---|
+| `main.rs` | Daemon `uang-node`: mode penuh, arsip, pangkas, bootstrap |
+| `server.rs` | Server HTTP kecil: loopback, token, batas ukuran, waktu, dan sambungan |
+| `api.rs` | Isi setiap metode |
+| `client.rs` | Klien untuk wallet, penambang, dan alat lain |
+
+Server HTTP ditulis sendiri karena yang dibutuhkan hanya satu bentuk permintaan; framework web membawa puluhan dependency. Daftar metode: [RPC](RPC.md).
+
+Node pangkas menyatakan dirinya saat jabat tangan. Peer hanya meminta blok darinya bila jaraknya ke ujung paling jauh 1200 blok, sedangkan ia menyimpan sedikitnya 1440.
+
+## Tahap 8
+
+Explorer membaca dari full node milik penggunanya dan menampilkan bukti Merkle, sehingga tidak menjadi sumber kebenaran.

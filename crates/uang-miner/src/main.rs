@@ -4,12 +4,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uang_consensus::{difficulty::relative_difficulty, subsidy::block_subsidy, ChainParams};
-use uang_core::format_amount;
-use uang_crypto::{hex, Address, MasterSeed, SigAlg};
+use serde_json::{json, Value};
+use uang_core::{format_amount, Block, Encode};
+use uang_crypto::{address::Hrp, hex, Address, MasterSeed, SigAlg};
 use uang_network::cli::{net_config, take};
 use uang_network::{discovery::random_u64, NetConfig, Network};
+use uang_rpc::Client;
 use uang_node::{chain_manager::{Accepted, Options}, Node};
 
 const HELP: &str = "\
@@ -18,9 +21,10 @@ uang-miner - penambang solo UANG
   uang-miner keygen --out BERKAS [--alg mldsa65|slhdsa128s] [--network devnet]
       Buat seed baru dan tampilkan alamatnya. Seed TIDAK terenkripsi: khusus devnet.
   uang-miner mine --address ALAMAT [--data DIR] [--blocks N] [--threads N] [--network devnet]
-                  [--listen IP:PORT] [--peer IP:PORT]... [--seed IP:PORT]... [--private]
+                  [--node DIR | --listen IP:PORT] [--peer IP:PORT]... [--seed IP:PORT]... [--private]
       Tambang N blok (bawaan: terus sampai dihentikan). Dengan --listen, --peer, atau --seed,
       penambang tersambung ke jaringan UANG: menyinkronkan rantai dulu, lalu menyebarkan blok.
+      Dengan --node, pakai uang-node yang sedang berjalan dengan direktori data itu.
   uang-miner status [--data DIR] [--network devnet]
       Validasi ulang seluruh rantai dari genesis dan periksa suplai.";
 
@@ -74,9 +78,21 @@ fn run() -> Res<()> {
                 Some(s) => s.parse()?,
                 None => std::thread::available_parallelism()?.get(),
             };
+            if let Some(dir) = take(&mut a, "--node")? {
+                finish(&a)?;
+                let src = Remote::connect(&params, Path::new(&dir))?;
+                return mine(&params, &src, addr, blocks, threads);
+            }
             let cfg = net_config(&mut a, &data)?;
             finish(&a)?;
-            mine(params, &data, addr, blocks, threads, cfg)
+            let net = start(&params, &data, &cfg)?;
+            mine(&params, &net, addr, blocks, threads)?;
+            // Beri waktu pengumuman blok terakhir dan permintaan isinya dari peer.
+            if !net.health().peers.is_empty() {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            net.stop();
+            Ok(())
         }
         "status" => {
             finish(&a)?;
@@ -103,9 +119,73 @@ fn keygen(p: &ChainParams, out: &Path, alg: SigAlg) -> Res<()> {
     Ok(())
 }
 
-fn mine(p: ChainParams, data: &Path, addr: Address, blocks: Option<u32>, threads: usize, cfg: NetConfig) -> Res<()> {
+/// Asal templat blok: node di dalam proses ini, atau `uang-node` lewat RPC.
+trait Source: Sync {
+    fn template(&self, addr: Address, extra: Vec<u8>) -> Res<Block>;
+    /// `true` bila blok menjadi ujung rantai.
+    fn submit(&self, b: Block) -> Res<bool>;
+    /// Berubah setiap kali ujung rantai berubah.
+    fn sequence(&self) -> u64;
+    fn is_running(&self) -> bool;
+}
+impl Source for Network {
+    fn template(&self, addr: Address, extra: Vec<u8>) -> Res<Block> {
+        Ok(self.with_node(|n| n.block_template(addr, extra, now())))
+    }
+    fn submit(&self, b: Block) -> Res<bool> {
+        Ok(matches!(self.submit_block(b)?, Accepted::Active { .. }))
+    }
+    fn sequence(&self) -> u64 {
+        self.tip_sequence()
+    }
+    fn is_running(&self) -> bool {
+        Network::is_running(self)
+    }
+}
+
+struct Remote {
+    client: Client,
+    hrp: Hrp,
+    /// Dinaikkan pengamat setiap ujung berubah; `u64::MAX` = node tidak menjawab.
+    sequence: Arc<AtomicU64>,
+}
+impl Remote {
+    fn connect(p: &ChainParams, dir: &Path) -> Res<Self> {
+        let client = Client::for_chain(dir, &p.genesis_hash)?;
+        let mut tip = client.call("getinfo", Value::Null)?["tip"].clone();
+        let sequence = Arc::new(AtomicU64::new(0));
+        let (c, s) = (client.clone(), sequence.clone());
+        std::thread::spawn(move || {
+            while let Ok(new) = c.call("waittip", json!({ "tip": tip })) {
+                if new != tip {
+                    tip = new;
+                    s.fetch_add(1, Relaxed);
+                }
+            }
+            s.store(u64::MAX, Relaxed);
+        });
+        Ok(Self { client, hrp: p.hrp, sequence })
+    }
+}
+impl Source for Remote {
+    fn template(&self, addr: Address, extra: Vec<u8>) -> Res<Block> {
+        let v = self.client.call("getblocktemplate", json!({ "address": addr.encode(self.hrp), "extra": hex::encode(&extra) }))?;
+        Ok(uang_rpc::client::from_hex(&v["block"])?)
+    }
+    fn submit(&self, b: Block) -> Res<bool> {
+        Ok(self.client.call("submitblock", json!({ "block": hex::encode(&b.encode()) }))?["result"] == "aktif")
+    }
+    fn sequence(&self) -> u64 {
+        self.sequence.load(Relaxed)
+    }
+    fn is_running(&self) -> bool {
+        self.sequence() != u64::MAX
+    }
+}
+
+fn start(p: &ChainParams, data: &Path, cfg: &NetConfig) -> Res<Network> {
     let node = Node::open(p.clone(), data)?;
-    println!("Jaringan {}, tinggi {}, {threads} thread, {} MiB per thread", p.name, node.chain.height(), p.pow.memory_bytes() >> 20);
+    println!("Jaringan {}, tinggi {}", p.name, node.chain.height());
     let online = cfg.listen.is_some() || !cfg.peers.is_empty() || !cfg.seeds.is_empty();
     // Tanpa opsi jaringan, tidak ada satu pun sambungan yang dibuat.
     let net = Network::start(node, NetConfig { discover: online, ..cfg.clone() })?;
@@ -118,25 +198,30 @@ fn mine(p: ChainParams, data: &Path, addr: Address, blocks: Option<u32>, threads
             println!("Belum ada peer; menambang sendirian sambil terus mencari.");
         }
     }
+    Ok(net)
+}
+
+fn mine(p: &ChainParams, net: &dyn Source, addr: Address, blocks: Option<u32>, threads: usize) -> Res<()> {
+    println!("Menambang dengan {threads} thread, {} MiB per thread", p.pow.memory_bytes() >> 20);
     let (hashes, start) = (AtomicU64::new(0), Instant::now());
     let mut found = 0;
     while blocks.is_none_or(|n| found < n) {
         if !net.is_running() {
-            return Err("node berhenti karena kesalahan penyimpanan".into());
+            return Err("node berhenti".into());
         }
-        let tip = net.tip_sequence();
+        let tip = net.sequence();
         // Penanda acak: dua mesin dengan alamat sama tidak mengulang pencarian yang persis sama.
         let extra = random_u64().to_le_bytes().to_vec();
-        let mut b = net.with_node(|n| n.block_template(addr, extra, now()));
+        let mut b = net.template(addr, extra)?;
         let stop = AtomicBool::new(false);
         // Ganti templat setiap 30 detik (stempel waktu, transaksi baru) atau begitu ada blok baru.
         let solved = std::thread::scope(|s| {
             let (tx, rx) = std::sync::mpsc::channel::<()>();
-            let (stop, net) = (&stop, &net);
+            let stop = &stop;
             s.spawn(move || {
                 let end = Instant::now() + Duration::from_secs(30);
                 while rx.recv_timeout(Duration::from_millis(50)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
-                    if Instant::now() > end || net.tip_sequence() != tip || !net.is_running() {
+                    if Instant::now() > end || net.sequence() != tip || !net.is_running() {
                         return stop.store(true, Relaxed);
                     }
                 }
@@ -149,27 +234,21 @@ fn mine(p: ChainParams, data: &Path, addr: Address, blocks: Option<u32>, threads
         b.header = header;
         let value: u64 = b.transactions[0].outputs.iter().map(|o| o.value).sum();
         let hash = b.hash();
-        if !matches!(net.submit_block(b)?, Accepted::Active { .. }) {
+        if !net.submit(b)? {
             println!("Blok {} kalah cepat dari blok lain", header.height);
             continue;
         }
         found += 1;
         println!(
-            "Blok {} | {:.16}... | difficulty {:.2} | {:.0} H/s | hadiah {} (subsidi {}) | {} peer",
+            "Blok {} | {:.16}... | difficulty {:.2} | {:.0} H/s | hadiah {} (subsidi {})",
             header.height,
             hash.to_string(),
-            relative_difficulty(&p, header.bits),
+            relative_difficulty(p, header.bits),
             hashes.load(Relaxed) as f64 / start.elapsed().as_secs_f64(),
             format_amount(value),
-            format_amount(block_subsidy(&p, header.height)),
-            net.health().peers.len(),
+            format_amount(block_subsidy(p, header.height)),
         );
     }
-    // Beri waktu pengumuman blok terakhir dan permintaan isinya dari peer.
-    if !net.health().peers.is_empty() {
-        std::thread::sleep(Duration::from_secs(2));
-    }
-    net.stop();
     Ok(())
 }
 

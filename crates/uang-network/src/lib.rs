@@ -33,6 +33,9 @@ pub fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
+/// Batas transaksi sendiri yang tanda terimanya diingat.
+const MAX_LOCAL_TXS: usize = 1000;
+
 #[derive(Debug, Clone)]
 pub struct NetConfig {
     /// Alamat untuk menerima sambungan; `None` berarti hanya sambungan keluar.
@@ -255,9 +258,25 @@ impl Network {
         self.server.after_accept(&header, &r, None);
         Ok(r)
     }
+    /// Setujui cabang yang ditahan karena reorganisasinya terlalu dalam.
+    pub fn approve_branch(&self, hash: &Hash256) -> Result<Accepted, ChainError> {
+        let (header, r) = {
+            let mut n = self.server.node.lock().unwrap();
+            let r = n.approve_branch(hash)?;
+            (*n.chain.tip().1, r)
+        };
+        self.server.after_accept(&header, &r, None);
+        Ok(r)
+    }
     pub fn submit_transaction(&self, tx: Transaction) -> Result<Hash256, MempoolError> {
         let id = self.server.node.lock().unwrap().submit_transaction(tx)?;
-        self.server.local_txs.lock().unwrap().insert(id, 0);
+        let mut mine = self.server.local_txs.lock().unwrap();
+        // Daemon berjalan lama; catatan tanda terima lama tidak perlu disimpan selamanya.
+        if mine.len() >= MAX_LOCAL_TXS {
+            mine.clear();
+        }
+        mine.insert(id, 0);
+        drop(mine);
         self.server.queue_tx(id, None);
         Ok(id)
     }

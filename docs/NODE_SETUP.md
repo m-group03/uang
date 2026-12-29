@@ -1,6 +1,6 @@
 # Menjalankan UANG
 
-Yang tersedia adalah **devnet**: penambang dan node P2P yang bisa saling tersambung. Tersedia juga wallet baris perintah. Belum ada bootstrap publik atau RPC (Tahap 7).
+Yang tersedia adalah **devnet**: full node, penambang, dan wallet baris perintah. Belum ada bootstrap publik.
 
 ## Kebutuhan
 
@@ -20,18 +20,44 @@ Rust 1.89+, compiler C sistem (untuk linker), 2 MiB RAM per thread mining. Diuji
 - Menghentikan miner kapan saja aman. Blok yang sedang ditulis saat mati listrik dibuang, sisanya utuh.
 - Satu direktori data hanya bisa dipakai satu proses.
 
+## Menjalankan node
+
+```sh
+./target/release/uang-node run --data ./node
+```
+
+Biarkan berjalan, lalu di terminal lain:
+
+```sh
+./target/release/uang-node rpc getinfo --data ./node
+./target/release/uang-miner mine --address duang1... --node ./node --threads 4
+./target/release/uang-wallet balance --wallet dompet --node ./node
+./target/release/uang-node stop --data ./node
+```
+
+| Mode | Untuk apa |
+|---|---|
+| (bawaan) | Menyimpan dan melayani semua blok |
+| `--archive` | Ditambah indeks transaksi dan alamat, untuk explorer |
+| `--prune N` | Menghapus isi blok lama; minimal 1440 blok disimpan. Validasi tetap penuh, tetapi wallet tidak bisa memindai dari node ini |
+| `--bootstrap` | Hanya membantu penemuan peer |
+
+- Mengganti mode arsip pada data yang sudah ada butuh `--reindex`.
+- Bila node menolak dibuka karena basis datanya rusak, jalankan sekali dengan `--reindex`. Blok tidak diunduh ulang.
+- RPC hanya di `127.0.0.1:17651`; lihat [RPC](RPC.md). Beberapa node di satu mesin butuh `--rpc-listen` berbeda.
+
 ## Menghubungkan beberapa node
 
 Di komputer pertama (misalnya 192.168.1.10):
 
 ```sh
-./target/release/uang-p2p --private --data ./node-a --listen 0.0.0.0:17650
+./target/release/uang-node run --private --data ./node-a --listen 0.0.0.0:17650
 ```
 
 Di komputer lain, node biasa atau penambang:
 
 ```sh
-./target/release/uang-p2p --private --data ./node-b --listen 0.0.0.0:17650 --seed 192.168.1.10:17650
+./target/release/uang-node run --private --data ./node-b --listen 0.0.0.0:17650 --seed 192.168.1.10:17650
 ./target/release/uang-miner mine --address duang1... --data ./miner --private --seed 192.168.1.10:17650
 ```
 

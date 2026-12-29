@@ -36,7 +36,12 @@ Tahap berikutnya baru dimulai setelah semua kriteria tahap sebelumnya terpenuhi.
 - [x] Seed terenkripsi; vektor Argon2id RFC 9106 lulus; setiap byte berkas yang dirusak terdeteksi
 - [x] Penanda tangan menolak kembalian palsu, biaya berlebihan, dan nilai input palsu dari perangkat online
 
-**7. Full node**: daemon stabil 7 hari; restart cepat dengan UTXO di disk; RPC terdokumentasi.
+**7. Full node**
+- [x] UTXO di disk; membuka ulang 20.000 blok regtest dalam 52 ms
+- [x] `kill -9` berulang kali saat blok masuk: tidak ada blok yang sudah diakui yang hilang, dan hasilnya sama dengan validasi ulang penuh
+- [x] Mode penuh, arsip, pangkas, dan bootstrap; wallet dan penambang dapat memakai node yang berjalan
+- [x] RPC lokal terdokumentasi ([RPC](RPC.md)) dan diuji terhadap penyalahgunaan
+- [ ] Daemon stabil 7 hari tanpa henti (belum dilakukan; butuh mesin yang menyala terus)
 
 **8. Explorer**: semua data dapat dicocokkan dengan full node.
 

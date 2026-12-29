@@ -10,13 +10,14 @@ Blockchain Layer-1 independen: Proof of Work, UTXO transparan, tanda tangan post
 |---|---|---|
 | 1. Riset dan arsitektur | `docs/` | Selesai, terbuka untuk ditinjau |
 | 2. Fondasi kriptografi | `uang-crypto` | Selesai, lulus vektor NIST |
-| 3. Inti blockchain | `uang-core`, `uang-storage`, `uang-node` (pustaka) | Selesai untuk devnet |
+| 3. Inti blockchain | `uang-core`, `uang-storage`, `uang-node` | Selesai untuk devnet |
 | 4. Konsensus dan mining | `uang-consensus`, `uang-miner` | Selesai untuk devnet |
 | 5. Jaringan P2P | `uang-network` | Selesai, diuji di satu mesin |
 | 6. Wallet | `uang-wallet` (baris perintah) | Selesai untuk devnet |
-| 7 sampai 13 | daemon node, RPC, explorer, aplikasi, testnet, audit, mainnet | **Belum ada** |
+| 7. Full node dan RPC | `uang-rpc`, daemon `uang-node` | Berfungsi di devnet; uji stabil 7 hari belum dilakukan |
+| 8 sampai 13 | explorer, aplikasi, testnet, audit, mainnet | **Belum ada** |
 
-Folder `uang-rpc`, `uang-explorer`, dan `apps/` baru dibuat ketika isinya nyata. Kriteria kelulusan tiap tahap ada di [docs/ROADMAP.md](docs/ROADMAP.md).
+Folder `uang-explorer` dan `apps/` baru dibuat ketika isinya nyata. Kriteria kelulusan tiap tahap ada di [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Coba sendiri
 
@@ -39,7 +40,7 @@ Pengujian: `./scripts/test.sh`
 
 - [TECHNICAL_SPEC](docs/TECHNICAL_SPEC.md): aturan lengkap, cukup untuk menulis implementasi kedua
 - [ARCHITECTURE](docs/ARCHITECTURE.md): modul dan rancangan tahap berikutnya
-- [TOKENOMICS](docs/TOKENOMICS.md), [SECURITY](docs/SECURITY.md), [WHITEPAPER](docs/WHITEPAPER.md), [NODE_SETUP](docs/NODE_SETUP.md), [ROADMAP](docs/ROADMAP.md)
+- [TOKENOMICS](docs/TOKENOMICS.md), [SECURITY](docs/SECURITY.md), [WHITEPAPER](docs/WHITEPAPER.md), [NODE_SETUP](docs/NODE_SETUP.md), [RPC](docs/RPC.md), [ROADMAP](docs/ROADMAP.md)
 - [CONTRIBUTING](CONTRIBUTING.md): cara mengusulkan perubahan protokol
 
 Lisensi: MIT.

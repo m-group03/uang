@@ -175,7 +175,7 @@ Bukan bagian konsensus: dua node dengan versi protokol berbeda tetap berada di r
 
 | Jenis | Isi | Batas |
 |---|---|---|
-| 0 Hello | versi u32, nonce u64, tinggi u32, port u16, bootstrap u8 | tepat sekali, pesan pertama |
+| 0 Hello | versi u32, nonce u64, tinggi u32, port u16, layanan u8 (0 penuh, 1 bootstrap, 2 pangkas) | tepat sekali, pesan pertama |
 | 1, 2 Ping, Pong | u64 | |
 | 3, 4 GetAddr, Addr | daftar alamat | 250; dijawab sekali, hanya untuk sambungan masuk |
 | 5, 6 GetHeaders, Headers | locator hash; daftar header | 64; 500 |

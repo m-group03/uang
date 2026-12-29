@@ -20,9 +20,10 @@ uang-miner.workspace = true
 uang-network.workspace = true
 
 [dev-dependencies]
+uang-rpc.workspace = true
 uang-wallet.workspace = true
 proptest = { version = "1.12", default-features = false, features = ["std"] }
-serde_json = "1"
+serde_json.workspace = true
 fips204.workspace = true
 fips205.workspace = true
 fips203.workspace = true
@@ -46,6 +47,10 @@ path = "integration/main.rs"
 [[test]]
 name = "network"
 path = "network/main.rs"
+
+[[test]]
+name = "rpc"
+path = "rpc/main.rs"
 
 [[test]]
 name = "wallet"

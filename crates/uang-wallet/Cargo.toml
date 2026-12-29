@@ -10,7 +10,7 @@ license.workspace = true
 #   cargo build --release -p uang-wallet --no-default-features
 [features]
 default = ["online"]
-online = ["dep:uang-node", "dep:uang-network"]
+online = ["dep:uang-node", "dep:uang-network", "dep:uang-rpc", "dep:serde_json"]
 
 [lints]
 workspace = true
@@ -21,6 +21,8 @@ uang-core.workspace = true
 uang-consensus.workspace = true
 uang-node = { workspace = true, optional = true }
 uang-network = { workspace = true, optional = true }
+uang-rpc = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 argon2.workspace = true
 chacha20poly1305.workspace = true
 getrandom.workspace = true

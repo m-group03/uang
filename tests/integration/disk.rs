@@ -200,3 +200,21 @@ fn reorganisasi_gagal_dibatalkan_di_disk() {
     assert_eq!(format!("{:?}", state(&net)), before);
     assert!(matches!(net.node.submit_block(b6, net.now), Err(ChainError::KnownInvalid)), "tanda tidak sah bertahan");
 }
+
+/// Pengukuran, bukan tes: `cargo test --release -p uang-tests --test integration ukur -- --ignored --nocapture`
+#[test]
+#[ignore = "pengukuran"]
+fn ukur_waktu_buka_ulang() {
+    let mut net = Net::new();
+    let mut last = 0;
+    for n in [2_000, 20_000] {
+        net.mine_many(&key(0), "a", n - last);
+        last = n;
+        let t = std::time::Instant::now();
+        net = reopen(net, Options::default()).unwrap();
+        let open = t.elapsed();
+        let t = std::time::Instant::now();
+        net = reopen(net, Options { reindex: true, ..Options::default() }).unwrap();
+        println!("{n} blok: buka ulang {open:?}, bangun ulang {:?}", t.elapsed());
+    }
+}

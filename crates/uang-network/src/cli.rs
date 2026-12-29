@@ -1,4 +1,4 @@
-//! Pembacaan argumen jaringan, dipakai bersama oleh `uang-p2p` dan `uang-miner`.
+//! Pembacaan argumen jaringan, dipakai bersama oleh `uang-node` dan `uang-miner`.
 
 use crate::NetConfig;
 use std::net::{SocketAddr, ToSocketAddrs};

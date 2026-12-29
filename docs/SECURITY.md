@@ -32,6 +32,8 @@ UANG memakai kriptografi yang **dirancang** tahan komputer kuantum. Itu bukan kl
 | Partisi jaringan | Pulih sendiri ke rantai dengan kerja terbesar | Partisi lebih dari 720 blok (sekitar sehari) ditahan sampai operator menyetujui |
 | Pencurian seed | Seed terenkripsi Argon2id; dihapus dari memori saat drop; tidak pernah dikirim ke mana pun; tanda tangan offline | Malware di komputer yang membuka wallet tetap bisa mencurinya. `uang-miner keygen` menyimpan seed **tanpa enkripsi**; pakai alamat dari `uang-wallet` |
 | Perangkat online menipu penanda tangan | Kunci input dan kembalian diturunkan ulang; nilai input ikut ditandatangani; batas biaya | Pengguna tetap harus mencocokkan alamat tujuan di layar perangkat offline |
+| Halaman web atau program lain memanggil RPC | Hanya loopback; token acak di berkas 0600; `Origin` dan `Host` asing ditolak; batas sambungan, ukuran, dan waktu | Program yang berjalan sebagai pengguna yang sama dapat membaca token. Ia bisa menghentikan node, tetapi node tidak menyimpan kunci |
+| Basis data node rusak | Log blok ber-checksum sebagai sumber kebenaran; `--reindex`; `uang-miner status` menghitung ulang semuanya | Kerusakan diam-diam pada `state.redb` baru ketahuan saat diperiksa |
 | Daftar alamat diganti | `uang-wallet verify` | Tidak diperiksa otomatis saat `receive` |
 
 ## Library kriptografi

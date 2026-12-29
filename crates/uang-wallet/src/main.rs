@@ -23,7 +23,7 @@ Tanpa jaringan (aman di komputer yang tidak pernah online):
   extend   --wallet BERKAS --count N       Perbanyak daftar alamat menjadi N per akun
   sign     --wallet BERKAS --in TX --out TX   Tanda tangani transaksi
 
-Dengan jaringan (menjalankan node penuh sendiri; hanya butuh BERKAS.alamat, kecuali send):
+Dengan jaringan (hanya butuh BERKAS.alamat, kecuali send):
   balance  --wallet BERKAS [JARINGAN]      Saldo
   receive  --wallet BERKAS [--alg slhdsa128s] [JARINGAN]   Alamat baru untuk menerima
   history  --wallet BERKAS [JARINGAN]      Riwayat transaksi
@@ -31,7 +31,9 @@ Dengan jaringan (menjalankan node penuh sendiri; hanya butuh BERKAS.alamat, kecu
   prepare  sama seperti send, ditambah --out TX; hasilnya ditandatangani di perangkat offline
   broadcast --in TX [JARINGAN]             Siarkan transaksi yang sudah ditandatangani
 
-JARINGAN: [--data DIR] [--peer IP:PORT]... [--seed IP:PORT]... [--private]
+JARINGAN, salah satu:
+  --node DIR   Pakai uang-node yang sedang berjalan dengan direktori data itu (paling cepat)
+  [--data DIR] [--peer IP:PORT]... [--seed IP:PORT]... [--private]   Jalankan node penuh sendiri
 Umum: [--network devnet]  [--password-file BERKAS]  [--yes] melewati konfirmasi
 
 BERKAS menyimpan seed terenkripsi. BERKAS.alamat hanya berisi alamat dan boleh disalin

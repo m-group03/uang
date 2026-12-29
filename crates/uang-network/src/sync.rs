@@ -341,6 +341,10 @@ impl Server {
             mine
         };
         peer.sync.lock().unwrap().queue.clear();
+        // Node pangkas wajar tidak punya blok lama; antrean dikosongkan supaya peer lain dicoba.
+        if mine && peer.hello.service == Service::Pruned {
+            return;
+        }
         self.misbehave(peer, if mine { 10 } else { 20 }, "blok yang ditawarkan tidak ada");
     }
 
@@ -400,6 +404,10 @@ impl Server {
         match res {
             Ok(_) => self.queue_tx(id, Some(peer.id)),
             Err(MempoolError::AlreadyKnown) => {}
+            Err(MempoolError::Storage(e)) => {
+                self.alert(&format!("KESALAHAN PENYIMPANAN, node berhenti: {e}"));
+                self.stop.store(true, Relaxed);
+            }
             Err(e) => {
                 if is_provably_invalid(&e) {
                     // Jangan catat txid sebagai ditolak: witness rusak tidak mengubah txid, jadi
