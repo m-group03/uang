@@ -6,4 +6,4 @@ pub mod state;
 
 pub use block_store::{BlockStore, Entry, Pos};
 pub use database::{RecordLog, StorageError};
-pub use state::{StateDb, StateTxn};
+pub use state::{StateDb, StateTxn, Touch};

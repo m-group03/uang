@@ -8,6 +8,7 @@ members = [
     "crates/uang-node",
     "crates/uang-network",
     "crates/uang-rpc",
+    "crates/uang-explorer",
     "crates/uang-miner",
     "crates/uang-wallet",
     "tests",

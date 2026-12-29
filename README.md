@@ -15,9 +15,10 @@ Blockchain Layer-1 independen: Proof of Work, UTXO transparan, tanda tangan post
 | 5. Jaringan P2P | `uang-network` | Selesai, diuji di satu mesin |
 | 6. Wallet | `uang-wallet` (baris perintah) | Selesai untuk devnet |
 | 7. Full node dan RPC | `uang-rpc`, daemon `uang-node` | Berfungsi di devnet; uji stabil 7 hari belum dilakukan |
-| 8 sampai 13 | explorer, aplikasi, testnet, audit, mainnet | **Belum ada** |
+| 8. Explorer | `uang-explorer`, `apps/explorer` | Selesai untuk devnet |
+| 9 sampai 13 | aplikasi grafis, testnet, audit, mainnet | **Belum ada** |
 
-Folder `uang-explorer` dan `apps/` baru dibuat ketika isinya nyata. Kriteria kelulusan tiap tahap ada di [docs/ROADMAP.md](docs/ROADMAP.md).
+Folder aplikasi lain di `apps/` baru dibuat ketika isinya nyata. Kriteria kelulusan tiap tahap ada di [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Coba sendiri
 
@@ -40,7 +41,7 @@ Pengujian: `./scripts/test.sh`
 
 - [TECHNICAL_SPEC](docs/TECHNICAL_SPEC.md): aturan lengkap, cukup untuk menulis implementasi kedua
 - [ARCHITECTURE](docs/ARCHITECTURE.md): modul dan rancangan tahap berikutnya
-- [TOKENOMICS](docs/TOKENOMICS.md), [SECURITY](docs/SECURITY.md), [WHITEPAPER](docs/WHITEPAPER.md), [NODE_SETUP](docs/NODE_SETUP.md), [RPC](docs/RPC.md), [ROADMAP](docs/ROADMAP.md)
+- [TOKENOMICS](docs/TOKENOMICS.md), [SECURITY](docs/SECURITY.md), [WHITEPAPER](docs/WHITEPAPER.md), [NODE_SETUP](docs/NODE_SETUP.md), [RPC](docs/RPC.md), [EXPLORER](docs/EXPLORER.md), [ROADMAP](docs/ROADMAP.md)
 - [CONTRIBUTING](CONTRIBUTING.md): cara mengusulkan perubahan protokol
 
 Lisensi: MIT.

@@ -43,7 +43,11 @@ Tahap berikutnya baru dimulai setelah semua kriteria tahap sebelumnya terpenuhi.
 - [x] RPC lokal terdokumentasi ([RPC](RPC.md)) dan diuji terhadap penyalahgunaan
 - [ ] Daemon stabil 7 hari tanpa henti (belum dilakukan; butuh mesin yang menyala terus)
 
-**8. Explorer**: semua data dapat dicocokkan dengan full node.
+**8. Explorer**
+- [x] Setiap blok, transaksi, saldo, dan riwayat dicocokkan otomatis dengan buku besar yang dihitung ulang dari blok mentah, termasuk setelah reorganisasi
+- [x] Bukti Merkle diperiksa di browser; data yang diubah satu karakter pun tertangkap dalam tes
+- [x] Masukan jahat, node mati, dan node berjalan ulang ditangani
+- [ ] Beban pengunjung nyata di internet (dilakukan bersama Tahap 9)
 
 **9. Devnet privat**: minimal 5 node di lokasi berbeda selama 2 minggu; ukur propagasi blok dan tetapkan jarak blok final.
 

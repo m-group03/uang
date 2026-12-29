@@ -11,7 +11,7 @@ uang-crypto      tanda tangan, hash, kunci, alamat          (ada)
                        └─ uang-network  P2P                   (ada)
                             └─ uang-rpc    API, daemon uang-node (ada)
                                  ├─ uang-miner    mining solo (ada)
-                                 └─ uang-explorer             (Tahap 8)
+                                 └─ uang-explorer explorer web (ada)
 uang-wallet      inti hanya bergantung pada crypto dan core   (ada)
 ```
 
@@ -85,6 +85,13 @@ Server HTTP ditulis sendiri karena yang dibutuhkan hanya satu bentuk permintaan;
 
 Node pangkas menyatakan dirinya saat jabat tangan. Peer hanya meminta blok darinya bila jaraknya ke ujung paling jauh 1200 blok, sedangkan ia menyimpan sedikitnya 1440.
 
-## Tahap 8
+## Explorer (`uang-explorer`, `apps/explorer`)
 
-Explorer membaca dari full node milik penggunanya dan menampilkan bukti Merkle, sehingga tidak menjadi sumber kebenaran.
+| Berkas | Isi |
+|---|---|
+| `server.rs` | Server HTTP hanya-baca dengan batas sambungan |
+| `pages.rs` | Semua halaman, dibuat di server |
+| `apps/explorer/gaya.css`, `ikon.svg` | Tampilan |
+| `apps/explorer/periksa.js` | Pemeriksa bukti di browser, termasuk SHAKE256, tanpa pustaka |
+
+Explorer tidak punya basis data sendiri, sehingga tidak bisa berbeda dari node yang dibacanya. Saldo alamat berasal dari indeks arsip node, yang berubah dalam transaksi basis data yang sama dengan UTXO dan ikut mundur saat reorganisasi. Pemakaian: [EXPLORER](EXPLORER.md).

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use uang_consensus::{difficulty::relative_difficulty, subsidy::block_subsidy};
 use uang_core::merkle::{merkle_proof, ProofStep};
 use uang_core::{Block, BlockHeader, Decode, Encode, Hash256, OutPoint, Transaction, TxOut};
-use uang_crypto::{hex, Address};
+use uang_crypto::{address::Hrp, hex, Address};
 use uang_network::Network;
 use uang_node::chain_manager::Accepted;
 
@@ -150,6 +150,26 @@ pub fn call(net: &Network, method: &str, params: &Value, quit: &AtomicBool) -> R
                 Ok(json!({ "tip": n.chain.tip().0.to_string(), "blocks": v }))
             })
         }
+        // Ringkasan blok dari `from` ke bawah.
+        "listblocks" => {
+            let (from, count) = (p.num("from", Some(u32::MAX))?, p.num("count", Some(15))?.min(50));
+            let from = from.min(net.with_node(|n| n.chain.height()));
+            let mut v = vec![];
+            for height in (0..=from).rev().take(count as usize) {
+                // Kunci node dilepas di antara blok, supaya daftar panjang tidak menahan konsensus.
+                v.push(net.with_node(|n| -> Res {
+                    let h = n.chain.hash_at(height).ok_or_else(|| RpcError::params("rantai berubah"))?;
+                    let b = n.chain.block(&h)?.ok_or_else(|| RpcError::params("blok tidak dikenal"))?;
+                    let mut v = header_json(&b.header, true, n.chain.height());
+                    v["size"] = json!(b.encode().len());
+                    v["count"] = json!(b.transactions.len());
+                    v["reward"] = json!(b.transactions[0].outputs.iter().map(|o| o.value).sum::<u64>());
+                    v["miner"] = json!(b.transactions[0].outputs.first().map(|o| o.lock.encode(hrp)));
+                    Ok(v)
+                })?);
+            }
+            Ok(json!(v))
+        }
         "getmempool" => {
             let raw = p.0.get("raw").and_then(Value::as_bool).unwrap_or(false);
             let txs = net.with_node(|n| n.mempool.select(usize::MAX).0);
@@ -157,9 +177,10 @@ pub fn call(net: &Network, method: &str, params: &Value, quit: &AtomicBool) -> R
         }
         "gettransaction" => {
             let id = p.hash("txid")?;
-            net.with_node(|n| {
+            let mut v = net.with_node(|n| -> Res {
                 if let Some(t) = n.mempool.get(&id) {
                     let mut v = tx_json(t, hrp);
+                    v["core"] = core_hex(t);
                     v["confirmations"] = json!(0);
                     return Ok(v);
                 }
@@ -167,6 +188,8 @@ pub fn call(net: &Network, method: &str, params: &Value, quit: &AtomicBool) -> R
                 let (b, i) = n.chain.find_tx(&id)?.ok_or_else(|| RpcError::params("transaksi tidak ditemukan"))?;
                 let ids: Vec<_> = b.transactions.iter().map(Transaction::txid).collect();
                 let mut v = tx_json(&b.transactions[i as usize], hrp);
+                v["core"] = core_hex(&b.transactions[i as usize]);
+                v["header"] = json!(hex::encode(&b.header.encode()));
                 v["block"] = json!(b.hash().to_string());
                 v["height"] = json!(b.header.height);
                 v["time"] = json!(b.header.timestamp);
@@ -174,7 +197,11 @@ pub fn call(net: &Network, method: &str, params: &Value, quit: &AtomicBool) -> R
                 // Bukti Merkle: penerima dapat memeriksanya terhadap tx_root di header.
                 v["proof"] = merkle_proof(&ids, i as usize).unwrap_or_default().iter().map(proof_json).collect();
                 Ok(v)
-            })
+            })?;
+            if p.0.get("prevouts").and_then(Value::as_bool).unwrap_or(false) {
+                prevouts(net, &mut v, hrp)?;
+            }
+            Ok(v)
         }
         "getaddress" => {
             let a = address("address")?;
@@ -182,7 +209,8 @@ pub fn call(net: &Network, method: &str, params: &Value, quit: &AtomicBool) -> R
             net.with_node(|n| {
                 need_archive(n.chain.is_archive())?;
                 let h = n.chain.history(&a, skip, count)?;
-                Ok(json!({ "address": a.encode(hrp), "transactions": h.iter().map(|(h, t)| json!({ "height": h, "txid": t.to_string() })).collect::<Vec<_>>() }))
+                let (balance, total) = n.chain.balance(&a)?;
+                Ok(json!({ "address": a.encode(hrp), "balance": balance, "count": total, "transactions": h.iter().map(|t| json!({ "height": t.height, "txid": t.txid.to_string(), "delta": t.delta })).collect::<Vec<_>>() }))
             })
         }
         "getcoin" => {
@@ -248,6 +276,34 @@ pub fn call(net: &Network, method: &str, params: &Value, quit: &AtomicBool) -> R
     }
 }
 
+/// Lengkapi input dengan nilai dan alamat koin asalnya.
+fn prevouts(net: &Network, v: &mut Value, hrp: Hrp) -> Result<(), RpcError> {
+    let mut last: Option<(Hash256, Transaction)> = None;
+    for i in v["inputs"].as_array_mut().into_iter().flatten() {
+        let id = i["txid"].as_str().and_then(Hash256::from_hex).unwrap_or_default();
+        if last.as_ref().is_none_or(|(h, _)| *h != id) {
+            // Kunci node dilepas di antara input.
+            last = net.with_node(|n| -> Result<_, RpcError> {
+                if let Some(t) = n.mempool.get(&id) {
+                    return Ok(Some((id, t.clone())));
+                }
+                need_archive(n.chain.is_archive())?;
+                Ok(n.chain.find_tx(&id)?.map(|(mut b, k)| (id, b.transactions.swap_remove(k as usize))))
+            })?;
+        }
+        let index = i["index"].as_u64().unwrap_or(u64::MAX) as usize;
+        if let Some(o) = last.as_ref().and_then(|(_, t)| t.outputs.get(index)) {
+            i["value"] = json!(o.value);
+            i["address"] = json!(o.lock.encode(hrp));
+        }
+    }
+    Ok(())
+}
+fn core_hex(t: &Transaction) -> Value {
+    let mut o = vec![];
+    t.encode_core(&mut o);
+    json!(hex::encode(&o))
+}
 fn need_archive(on: bool) -> Result<(), RpcError> {
     if on { Ok(()) } else { Err(RpcError { code: -2, message: "butuh node arsip (--archive)".into() }) }
 }
@@ -273,10 +329,10 @@ fn header_json(h: &BlockHeader, active: bool, tip: u32) -> Value {
         "confirmations": if active { tip - h.height + 1 } else { 0 },
     })
 }
-fn out_json(o: &TxOut, hrp: uang_crypto::address::Hrp) -> Value {
+fn out_json(o: &TxOut, hrp: Hrp) -> Value {
     json!({ "value": o.value, "address": o.lock.encode(hrp) })
 }
-fn tx_json(t: &Transaction, hrp: uang_crypto::address::Hrp) -> Value {
+fn tx_json(t: &Transaction, hrp: Hrp) -> Value {
     json!({
         "txid": t.txid().to_string(),
         "coinbase": t.is_coinbase(),

@@ -4,9 +4,10 @@
 //! ditolak tiga lapis: token tidak diketahui halaman, header `Origin` ditolak, dan `Host`
 //! harus loopback (menutup DNS rebinding).
 
+use crate::http::{read_head, read_some};
 use crate::{api, COOKIE};
 use serde_json::{json, Value};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
@@ -15,7 +16,6 @@ use std::time::{Duration, Instant};
 use uang_crypto::hex;
 use uang_network::Network;
 
-const MAX_HEAD: usize = 8 * 1024;
 /// Satu blok 2 MB dalam heksadesimal, ditambah kelonggaran.
 const MAX_BODY: usize = 4_300_000;
 const MAX_CONNECTIONS: usize = 32;
@@ -127,44 +127,6 @@ fn respond(s: &mut TcpStream, status: &str, body: &Value) -> io::Result<()> {
     s.flush()
 }
 
-struct Request {
-    line: String,
-    headers: Vec<(String, String)>,
-    /// Bagian isi yang ikut terbaca bersama header.
-    rest: Vec<u8>,
-}
-impl Request {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
-    }
-}
-fn read_some(s: &mut TcpStream, buf: &mut [u8], end: Instant) -> io::Result<usize> {
-    let left = end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()).ok_or(io::ErrorKind::TimedOut)?;
-    s.set_read_timeout(Some(left))?;
-    match s.read(buf)? {
-        0 => Err(io::ErrorKind::UnexpectedEof.into()),
-        n => Ok(n),
-    }
-}
-fn read_head(s: &mut TcpStream, end: Instant) -> io::Result<Option<Request>> {
-    let mut raw = vec![];
-    let split = loop {
-        if let Some(i) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
-            break i;
-        }
-        if raw.len() > MAX_HEAD {
-            return Ok(None);
-        }
-        let mut b = [0u8; 1024];
-        let n = read_some(s, &mut b, end)?;
-        raw.extend_from_slice(&b[..n]);
-    };
-    let Ok(text) = std::str::from_utf8(&raw[..split]) else { return Ok(None) };
-    let mut lines = text.split("\r\n");
-    let line = lines.next().unwrap_or_default().to_owned();
-    let headers: Option<Vec<_>> = lines.map(|l| l.split_once(':').map(|(k, v)| (k.to_ascii_lowercase(), v.trim().to_owned()))).collect();
-    Ok(headers.map(|headers| Request { line, headers, rest: raw[split + 4..].to_vec() }))
-}
 fn loopback_host(h: &str) -> bool {
     let name = h.rsplit_once(':').filter(|(_, p)| p.bytes().all(|c| c.is_ascii_digit())).map_or(h, |x| x.0);
     name == "localhost" || name.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok_and(|i| i.is_loopback())

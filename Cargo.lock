@@ -1247,6 +1247,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "uang-explorer"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "uang-consensus",
+ "uang-core",
+ "uang-crypto",
+ "uang-network",
+ "uang-node",
+ "uang-rpc",
+ "uang-tests",
+]
+
+[[package]]
 name = "uang-miner"
 version = "0.1.0"
 dependencies = [

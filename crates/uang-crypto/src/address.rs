@@ -8,7 +8,7 @@ pub struct Hrp(pub &'static str);
 
 /// Tujuan pembayaran. Id algoritma ikut di-hash, sehingga penanda tangan tidak
 /// dapat memilih algoritma yang lebih lemah daripada yang ditetapkan pemilik alamat.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Address {
     pub version: u8,
     pub hash: Hash256,

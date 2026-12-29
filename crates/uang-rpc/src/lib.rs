@@ -3,9 +3,10 @@
 
 pub mod api;
 pub mod client;
+pub mod http;
 pub mod server;
 
-pub use client::Client;
+pub use client::{CallError, Client};
 pub use server::RpcServer;
 
 /// Port bawaan; satu di atas port P2P.

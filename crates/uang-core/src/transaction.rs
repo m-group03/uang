@@ -95,7 +95,8 @@ impl Transaction {
         self.inputs.is_empty()
     }
 
-    fn encode_core(&self, o: &mut Vec<u8>) {
+    /// Bagian yang di-hash menjadi txid: semuanya kecuali witness.
+    pub fn encode_core(&self, o: &mut Vec<u8>) {
         o.extend_from_slice(&self.version.to_le_bytes());
         put_count(o, self.inputs.len());
         for i in &self.inputs {

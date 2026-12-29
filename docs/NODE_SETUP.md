@@ -65,6 +65,7 @@ Di komputer lain, node biasa atau penambang:
 - `--seed` hanya untuk menemukan peer pertama. `--peer` selalu disambung ulang dan tidak pernah diblokir.
 - Node di balik router tetap bekerja dengan sambungan keluar saja. Buka port TCP 17650 agar dapat menerima sambungan.
 - Penambang menyinkronkan rantai lebih dulu dan mengganti pekerjaannya begitu blok baru datang.
+- Explorer web untuk node Anda: lihat [EXPLORER](EXPLORER.md).
 - `peers.dat` di direktori data menyimpan alamat yang dikenal. Aman dihapus.
 - Uji sejauh ini dilakukan di satu mesin, belum lewat internet.
 

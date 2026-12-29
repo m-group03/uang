@@ -1,0 +1,22 @@
+[package]
+name = "uang-explorer"
+description = "Explorer blok UANG di atas full node sendiri"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+uang-crypto.workspace = true
+uang-core.workspace = true
+uang-consensus.workspace = true
+uang-rpc.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+uang-network.workspace = true
+uang-node.workspace = true
+uang-tests.workspace = true

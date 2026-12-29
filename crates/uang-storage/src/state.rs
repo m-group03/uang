@@ -7,6 +7,7 @@
 use crate::{Pos, StorageError};
 use redb::{Database, Durability, ReadOnlyTable, ReadableDatabase, ReadableTable, TableDefinition, WriteTransaction};
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::Path;
 use uang_consensus::{validation::check_block_connects, ChainParams, Coin, ConsensusError, UtxoView};
 use uang_core::encoding::Reader;
@@ -23,10 +24,14 @@ const BLOCKS: TableDefinition<u64, Bytes> = TableDefinition::new("blocks");
 const APPROVED: TableDefinition<Bytes, ()> = TableDefinition::new("approved");
 /// Mode arsip. txid -> hash blok ‖ urutan dalam blok
 const TXS: TableDefinition<Bytes, Bytes> = TableDefinition::new("txs");
-/// Mode arsip. alamat ‖ tinggi BE ‖ urutan BE -> txid
+/// Mode arsip. alamat ‖ tinggi BE ‖ urutan BE -> txid ‖ perubahan saldo i64
 const HISTORY: TableDefinition<Bytes, Bytes> = TableDefinition::new("history");
+/// Mode arsip. alamat -> saldo u64 ‖ jumlah transaksi u64
+const BALANCES: TableDefinition<Bytes, Bytes> = TableDefinition::new("balances");
 
 const VERSION: u8 = 1;
+/// Naik bila isi indeks arsip berubah; 0 = bukan arsip.
+const ARCHIVE_VERSION: u8 = 2;
 
 fn db(e: impl Into<redb::Error>) -> StorageError {
     StorageError::State(e.into().to_string())
@@ -129,7 +134,7 @@ impl StateDb {
     /// Buka atau buat. Basis data milik jaringan atau mode lain ditolak.
     pub fn open(path: &Path, chain_id: &Hash256, archive: bool) -> Result<Self, StorageError> {
         let base = Database::builder().set_cache_size(128 * 1024 * 1024).create(path).map_err(db)?;
-        let want = [&[VERSION, u8::from(archive)], chain_id.0.as_slice()].concat();
+        let want = [&[VERSION, if archive { ARCHIVE_VERSION } else { 0 }], chain_id.0.as_slice()].concat();
         let t = base.begin_write().map_err(db)?;
         {
             let mut meta = t.open_table(META).map_err(db)?;
@@ -148,6 +153,7 @@ impl StateDb {
             t.open_table(APPROVED).map_err(db)?;
             t.open_table(TXS).map_err(db)?;
             t.open_table(HISTORY).map_err(db)?;
+            t.open_table(BALANCES).map_err(db)?;
         }
         t.commit().map_err(db)?;
         Ok(Self { db: base, archive })
@@ -227,8 +233,12 @@ impl StateDb {
         })
         .transpose()
     }
-    /// Mode arsip: (tinggi, txid) yang menyentuh alamat, dari yang terbaru.
-    pub fn history(&self, l: &Lock, skip: usize, max: usize) -> Result<Vec<(u32, Hash256)>, StorageError> {
+    /// Mode arsip: saldo alamat dan jumlah transaksi yang menyentuhnya.
+    pub fn balance(&self, l: &Lock) -> Result<(u64, u64), StorageError> {
+        read_balance(&self.db.begin_read().map_err(db)?.open_table(BALANCES).map_err(db)?, l)
+    }
+    /// Mode arsip: transaksi yang menyentuh alamat, dari yang terbaru.
+    pub fn history(&self, l: &Lock, skip: usize, max: usize) -> Result<Vec<Touch>, StorageError> {
         let t = self.db.begin_read().map_err(db)?;
         let table = t.open_table(HISTORY).map_err(db)?;
         let (from, to) = (history_key(l, 0, 0), history_key(l, u32::MAX, u32::MAX));
@@ -236,7 +246,10 @@ impl StateDb {
         for row in table.range(from.as_slice()..=to.as_slice()).map_err(db)?.rev().skip(skip).take(max) {
             let (k, x) = row.map_err(db)?;
             let h = k.value().get(33..37).and_then(|b| b.try_into().ok()).ok_or_else(|| broken("riwayat"))?;
-            v.push((u32::from_be_bytes(h), Hash256(x.value().try_into().map_err(|_| broken("riwayat"))?)));
+            let mut r = Reader::new(x.value());
+            let mut f = || Ok::<_, uang_core::DecodeError>((r.hash()?, r.u64()? as i64));
+            let (txid, delta) = f().map_err(|_| broken("riwayat"))?;
+            v.push(Touch { height: u32::from_be_bytes(h), txid, delta });
         }
         Ok(v)
     }
@@ -252,6 +265,22 @@ impl StateDb {
         }
         Ok(StateTxn { t, archive: self.archive })
     }
+}
+
+/// Pengaruh satu transaksi pada satu alamat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Touch {
+    pub height: u32,
+    pub txid: Hash256,
+    /// Diterima dikurangi dibelanjakan.
+    pub delta: i64,
+}
+
+fn read_balance(t: &impl ReadableTable<Bytes, Bytes>, l: &Lock) -> Result<(u64, u64), StorageError> {
+    let Some(g) = t.get(lock_key(l).as_slice()).map_err(db)? else { return Ok((0, 0)) };
+    let mut r = Reader::new(g.value());
+    let mut f = || Ok::<_, uang_core::DecodeError>((r.u64()?, r.u64()?));
+    f().map_err(|_| broken("saldo"))
 }
 
 fn read_totals(meta: &impl ReadableTable<&'static str, Bytes>) -> Result<Totals, StorageError> {
@@ -301,14 +330,15 @@ impl StateTxn {
 
         let (mut totals, mut undo) = (read_totals(&meta)?, vec![]);
         let height = b.header.height;
-        let mut touched: Vec<(Lock, u32)> = vec![];
+        // (alamat, urutan transaksi) -> perubahan saldo
+        let mut touched = BTreeMap::<(Lock, u32), i64>::new();
         for (n, tx) in b.transactions.iter().enumerate() {
             for i in &tx.inputs {
                 let raw = utxo.remove(outpoint_key(&i.prev).as_slice()).map_err(db)?.ok_or_else(|| broken("koin hilang"))?.value().to_vec();
                 let c = read_coin(&mut Reader::new(&raw))?;
                 totals.value -= u128::from(c.output.value);
                 totals.coins -= 1;
-                touched.push((c.output.lock, n as u32));
+                *touched.entry((c.output.lock, n as u32)).or_default() -= c.output.value as i64;
                 undo.extend_from_slice(&raw);
             }
             let txid = tx.txid();
@@ -321,7 +351,7 @@ impl StateTxn {
                 }
                 totals.value += u128::from(o.value);
                 totals.coins += 1;
-                touched.push((o.lock, n as u32));
+                *touched.entry((o.lock, n as u32)).or_default() += o.value as i64;
             }
             if self.archive {
                 let v = [hash.0.as_slice(), &(n as u32).to_le_bytes()].concat();
@@ -329,9 +359,12 @@ impl StateTxn {
             }
         }
         if self.archive {
-            let mut table = self.t.open_table(HISTORY).map_err(db)?;
-            for (l, n) in touched {
-                table.insert(history_key(&l, height, n).as_slice(), b.transactions[n as usize].txid().0.as_slice()).map_err(db)?;
+            let mut history = self.t.open_table(HISTORY).map_err(db)?;
+            let mut balances = self.t.open_table(BALANCES).map_err(db)?;
+            for ((l, n), delta) in touched {
+                let v = [b.transactions[n as usize].txid().0.as_slice(), &delta.to_le_bytes()].concat();
+                history.insert(history_key(&l, height, n).as_slice(), v.as_slice()).map_err(db)?;
+                change_balance(&mut balances, &l, delta, 1)?;
             }
         }
         self.t.open_table(UNDO).map_err(db)?.insert(hash.0.as_slice(), undo.as_slice()).map_err(db)?;
@@ -356,13 +389,13 @@ impl StateTxn {
         let height = b.header.height;
         for (n, tx) in b.transactions.iter().enumerate().rev() {
             let txid = tx.txid();
-            let mut touched = vec![];
+            let mut touched = BTreeMap::<Lock, i64>::new();
             for (i, o) in tx.outputs.iter().enumerate() {
                 let k = outpoint_key(&OutPoint { txid, index: i as u32 });
                 utxo.remove(k.as_slice()).map_err(db)?.ok_or_else(|| broken("output hilang"))?;
                 totals.value -= u128::from(o.value);
                 totals.coins -= 1;
-                touched.push(o.lock);
+                *touched.entry(o.lock).or_default() -= o.value as i64;
             }
             for i in tx.inputs.iter().rev() {
                 let c = spent.pop().ok_or_else(|| broken("undo"))?;
@@ -371,13 +404,15 @@ impl StateTxn {
                 utxo.insert(outpoint_key(&i.prev).as_slice(), raw.as_slice()).map_err(db)?;
                 totals.value += u128::from(c.output.value);
                 totals.coins += 1;
-                touched.push(c.output.lock);
+                *touched.entry(c.output.lock).or_default() += c.output.value as i64;
             }
             if self.archive {
                 self.t.open_table(TXS).map_err(db)?.remove(txid.0.as_slice()).map_err(db)?;
-                let mut table = self.t.open_table(HISTORY).map_err(db)?;
-                for l in touched {
-                    table.remove(history_key(&l, height, n as u32).as_slice()).map_err(db)?;
+                let mut history = self.t.open_table(HISTORY).map_err(db)?;
+                let mut balances = self.t.open_table(BALANCES).map_err(db)?;
+                for (l, delta) in touched {
+                    history.remove(history_key(&l, height, n as u32).as_slice()).map_err(db)?;
+                    change_balance(&mut balances, &l, delta, -1)?;
                 }
             }
         }
@@ -398,6 +433,17 @@ impl StateTxn {
         self.t.open_table(META).map_err(db)?.insert("tip", v.as_slice()).map_err(db)?;
         self.t.commit().map_err(db)
     }
+}
+
+fn change_balance(t: &mut redb::Table<'_, Bytes, Bytes>, l: &Lock, delta: i64, txs: i64) -> Result<(), StorageError> {
+    let (value, count) = read_balance(t, l)?;
+    let (value, count) = value.checked_add_signed(delta).zip(count.checked_add_signed(txs)).ok_or_else(|| broken("saldo"))?;
+    if count == 0 {
+        t.remove(lock_key(l).as_slice()).map_err(db)?;
+    } else {
+        t.insert(lock_key(l).as_slice(), [value.to_le_bytes(), count.to_le_bytes()].concat().as_slice()).map_err(db)?;
+    }
+    Ok(())
 }
 
 fn write_totals(meta: &mut redb::Table<'_, &'static str, Bytes>, t: Totals) -> Result<(), StorageError> {

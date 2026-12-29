@@ -9,6 +9,25 @@ use std::time::Duration;
 use uang_core::{Decode, Hash256};
 use uang_crypto::hex;
 
+/// Panggilan gagal. `code` terisi bila node yang menjawab dengan kesalahan, dan kosong bila
+/// node tidak dapat dihubungi.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallError {
+    pub code: Option<i64>,
+    pub message: String,
+}
+impl std::fmt::Display for CallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+impl std::error::Error for CallError {}
+impl From<String> for CallError {
+    fn from(message: String) -> Self {
+        Self { code: None, message }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Client {
     addr: SocketAddr,
@@ -34,13 +53,13 @@ impl Client {
     /// Seperti [`Self::from_data_dir`], sekaligus memastikan node berada di jaringan yang sama.
     pub fn for_chain(dir: &Path, genesis: &Hash256) -> Result<Self, String> {
         let c = Self::from_data_dir(dir)?;
-        if c.call("getinfo", Value::Null)?["genesis"] != genesis.to_string() {
+        if c.call("getinfo", Value::Null).map_err(|e| e.message)?["genesis"] != genesis.to_string() {
             return Err("node itu memakai jaringan lain".into());
         }
         Ok(c)
     }
 
-    pub fn call(&self, method: &str, params: Value) -> Result<Value, String> {
+    pub fn call(&self, method: &str, params: Value) -> Result<Value, CallError> {
         let io = |e: std::io::Error| format!("RPC {method}: {e}");
         let mut s = TcpStream::connect_timeout(&self.addr, Duration::from_secs(5)).map_err(io)?;
         s.set_read_timeout(Some(Duration::from_secs(90))).map_err(io)?;
@@ -52,14 +71,14 @@ impl Client {
         s.write_all(head.as_bytes()).and_then(|()| s.write_all(body.as_bytes())).map_err(io)?;
         let mut raw = vec![];
         s.read_to_end(&mut raw).map_err(io)?;
-        let split = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or("jawaban RPC terpotong")?;
+        let split = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or_else(|| "jawaban RPC terpotong".to_owned())?;
         if !raw.starts_with(b"HTTP/1.1 200") {
             let line = String::from_utf8_lossy(&raw[..split]).lines().next().unwrap_or_default().to_owned();
-            return Err(format!("RPC {method}: {line}"));
+            return Err(format!("RPC {method}: {line}").into());
         }
         let mut v: Value = serde_json::from_slice(&raw[split + 4..]).map_err(|e| format!("RPC {method}: {e}"))?;
         match v.get("error") {
-            Some(e) => Err(e["message"].as_str().unwrap_or("kesalahan tanpa pesan").to_owned()),
+            Some(e) => Err(CallError { code: e["code"].as_i64(), message: e["message"].as_str().unwrap_or("kesalahan tanpa pesan").into() }),
             None => Ok(v["result"].take()),
         }
     }

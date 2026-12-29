@@ -30,9 +30,10 @@ Parameter selalu berupa objek. Semua nilai uang adalah bilangan bulat dalam satu
 | `getheader` | `hash` | Header, status aktif, konfirmasi |
 | `getblock` | `hash` | Header dan semua transaksi |
 | `getblocks` | `from`, `count` (bawaan 500, maks 2000) | Blok mentah berurutan, sekitar 2 MB per jawaban, dan `tip` |
+| `listblocks` | `from` (bawaan ujung), `count` (bawaan 15, maks 50) | Ringkasan blok dari `from` ke bawah: header, ukuran, jumlah transaksi, hadiah, penambang |
 | `getmempool` | `raw` (bawaan false) | Txid, atau transaksi mentah |
-| `gettransaction` | `txid` | Transaksi. Bila sudah di blok: blok, konfirmasi, bukti Merkle (**arsip**) |
-| `getaddress` | `address`, `skip`, `count` (maks 200) | Riwayat transaksi, terbaru dulu (**arsip**) |
+| `gettransaction` | `txid`, `prevouts` (bawaan false) | Transaksi, dan `core` yaitu byte yang di-hash menjadi txid. Bila sudah di blok: blok, header mentah, konfirmasi, bukti Merkle (**arsip**). `prevouts` menambahkan nilai dan alamat setiap input |
+| `getaddress` | `address`, `skip`, `count` (maks 200) | Saldo, jumlah transaksi, dan riwayat dengan perubahan nilainya, terbaru dulu (**arsip**) |
 | `getcoin` | `txid`, `index` | Output yang belum dibelanjakan, atau `null` |
 | `sendtransaction` | `transaction` | `txid` dan jumlah peer yang terbukti menerimanya dalam 5 detik |
 | `getblocktemplate` | `address`, `extra` | Blok siap ditambang |

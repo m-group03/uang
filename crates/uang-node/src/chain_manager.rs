@@ -277,12 +277,21 @@ impl ChainManager {
     }
     /// Mode arsip: transaksi terkonfirmasi beserta bloknya dan urutannya di sana.
     pub fn find_tx(&mut self, txid: &Hash256) -> Result<Option<(Block, u32)>, ChainError> {
+        // Genesis tidak pernah "disambungkan", jadi tidak ada di indeks.
+        let genesis = &self.params.genesis;
+        if genesis.transactions[0].txid() == *txid {
+            return Ok(Some((genesis.clone(), 0)));
+        }
         let Some((h, n)) = self.state.find_tx(txid)? else { return Ok(None) };
         Ok(Some((self.stored(&h)?, n)))
     }
     /// Mode arsip: riwayat alamat dari yang terbaru.
-    pub fn history(&self, l: &uang_core::Lock, skip: usize, max: usize) -> Result<Vec<(u32, Hash256)>, ChainError> {
+    pub fn history(&self, l: &uang_core::Lock, skip: usize, max: usize) -> Result<Vec<uang_storage::Touch>, ChainError> {
         Ok(self.state.history(l, skip, max)?)
+    }
+    /// Mode arsip: saldo dan jumlah transaksi satu alamat.
+    pub fn balance(&self, l: &uang_core::Lock) -> Result<(u64, u64), ChainError> {
+        Ok(self.state.balance(l)?)
     }
     pub fn total_work(&self) -> U256 {
         self.index.get(&self.tip().0).expect("ujung ada di indeks").chain_work

@@ -184,7 +184,8 @@ fn explorer_dapat_memeriksa_semua_jawaban() {
     assert_eq!(block["transactions"][1]["txid"], json!(id));
     assert_eq!(block["transactions"][1]["outputs"][0]["value"], 4 * COIN);
     let a = r.ok("getaddress", json!({ "address": key(1).address().encode(params().hrp) }));
-    assert_eq!(a["transactions"], json!([{ "height": 4, "txid": id }]));
+    assert_eq!(a["transactions"], json!([{ "height": 4, "txid": id, "delta": 4 * COIN }]));
+    assert_eq!((&a["balance"], &a["count"]), (&json!(4 * COIN), &json!(1)));
     assert_eq!(r.ok("getcoin", json!({ "txid": id, "index": 0 }))["value"], 4 * COIN);
     assert_eq!(r.ok("getcoin", json!({ "txid": id, "index": 7 })), Value::Null);
     let i = r.ok("getinfo", Value::Null);

@@ -4,7 +4,7 @@ use proptest::prelude::*;
 use uang_core::{Block, OutPoint, COIN};
 use uang_node::chain_manager::{Accepted, ChainError, Options};
 use uang_node::Node;
-use uang_storage::StorageError;
+use uang_storage::{StorageError, Touch};
 use uang_tests::*;
 
 const STATE: &str = "state.redb";
@@ -137,7 +137,7 @@ fn arsip_menemukan_transaksi_dan_riwayat_melewati_reorganisasi() {
     let (b, n) = c.find_tx(&tx.txid()).unwrap().unwrap();
     assert_eq!((b.hash(), n), (blocks[5].hash(), 1));
     let h = c.history(&key(1).address(), 0, 10).unwrap();
-    assert_eq!(h, [6, 5, 4].map(|i: u32| (i + 1, blocks[i as usize].transactions[1].txid())));
+    assert_eq!(h, [6, 5, 4].map(|i: u32| Touch { height: i + 1, txid: blocks[i as usize].transactions[1].txid(), delta: 4 * COIN as i64 }));
     assert_eq!(c.history(&key(1).address(), 1, 1).unwrap(), h[1..2]);
     // Cabang yang lebih berat tanpa transaksi itu: indeks harus ikut mundur.
     let mut other = Net::new();
@@ -145,6 +145,7 @@ fn arsip_menemukan_transaksi_dan_riwayat_melewati_reorganisasi() {
         net.node.submit_block(b, net.now).unwrap();
     }
     assert_eq!(net.node.chain.find_tx(&tx.txid()).unwrap(), None);
+    assert_eq!(net.node.chain.balance(&key(1).address()).unwrap(), (0, 0));
     assert!(net.node.chain.history(&key(1).address(), 0, 10).unwrap().is_empty());
     assert_eq!(net.node.chain.history(&key(5).address(), 0, 99).unwrap().len(), 8);
     assert!(matches!(reopen(net, Options::default()), Err(ChainError::Storage(StorageError::State(_)))), "mode berbeda ditolak");
