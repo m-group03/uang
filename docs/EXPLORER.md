@@ -22,6 +22,10 @@ Yang **tidak** diperiksa: Proof of Work blok itu, apakah blok itu berada di rant
 
 `/bukti/TXID` memberikan bahan pemeriksaan dalam JSON untuk alat lain.
 
+## Memantau jaringan
+
+`--pantau otomatis` menanyai `/pantau.json` setiap peer yang juga menjalankan explorer di port 17660, sekali per menit. Hasilnya tampil di `/jaringan` dan disimpan di `pantau.jsonl`. Node lain tidak dipercaya: ukuran jawaban dibatasi dan hanya angka serta hash yang disimpan, tetapi node yang berbohong tentang waktunya tetap bisa mengotori ukuran. Lihat [DEVNET](DEVNET.md).
+
 ## Membukanya untuk umum
 
 Bawaannya explorer hanya bisa dibuka dari komputer yang sama. Bila ingin membukanya ke internet:

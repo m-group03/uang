@@ -13,6 +13,8 @@ export HOME=/root PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:
 
 BASE=/opt/uang
 CONF=/etc/uang.conf
+# Versi yang dipakai saat pengujian.
+RUST=1.100.1
 gagal() { echo "GAGAL: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || gagal "jalankan sebagai root"
 command -v apt-get >/dev/null || gagal "hanya mendukung Ubuntu dan Debian"
@@ -52,8 +54,15 @@ echo "== Kode sumber dan kompilasi (beberapa menit, lebih lama di server kecil)"
 mkdir -p "$BASE/bin"
 export RUSTUP_HOME=$BASE/rustup CARGO_HOME=$BASE/cargo
 if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
-  curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup.sh
-  sh /tmp/rustup.sh -y -q --profile minimal --no-modify-path
+  T=$(uname -m)-unknown-linux-gnu
+  D=$(mktemp -d)
+  curl --proto '=https' --tlsv1.2 -fsSL "https://static.rust-lang.org/rustup/dist/$T/rustup-init" -o "$D/rustup-init" ||
+    gagal "Rust tidak tersedia untuk $T"
+  curl --proto '=https' --tlsv1.2 -fsSL "https://static.rust-lang.org/rustup/dist/$T/rustup-init.sha256" -o "$D/sha256"
+  [ "$(cut -c1-64 "$D/sha256")" = "$(sha256sum "$D/rustup-init" | cut -c1-64)" ] || gagal "checksum rustup tidak cocok"
+  chmod +x "$D/rustup-init"
+  "$D/rustup-init" -y -q --profile minimal --no-modify-path --default-toolchain "$RUST"
+  rm -rf "$D"
 fi
 [ -d "$BASE/src/.git" ] || git clone -q https://github.com/m-group03/uang "$BASE/src"
 git -C "$BASE/src" fetch -q --tags origin

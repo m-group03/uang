@@ -49,7 +49,9 @@ Tahap berikutnya baru dimulai setelah semua kriteria tahap sebelumnya terpenuhi.
 - [x] Masukan jahat, node mati, dan node berjalan ulang ditangani
 - [ ] Beban pengunjung nyata di internet (dilakukan bersama Tahap 9)
 
-**9. Devnet privat**: minimal 5 node di lokasi berbeda selama 2 minggu; ukur propagasi blok dan tetapkan jarak blok final.
+**9. Devnet privat**: minimal 5 node di lokasi berbeda selama 2 minggu; ukur propagasi blok dan tetapkan jarak blok final. Panduan dan kriteria angka: [DEVNET](DEVNET.md).
+- [x] Skrip pemasangan, pencatat kejadian, dan pemantau jaringan; diuji dengan 5 node di jaringan terpisah pada satu mesin
+- [ ] 5 server sungguhan selama 2 minggu
 
 **10. Testnet publik**: peserta luar, minimal 3 bulan, program pelaporan celah.
 

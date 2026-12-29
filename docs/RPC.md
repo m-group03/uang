@@ -25,6 +25,7 @@ Parameter selalu berupa objek. Semua nilai uang adalah bilangan bulat dalam satu
 |---|---|---|
 | `getinfo` | | Jaringan, tinggi, ujung, difficulty, suplai dan batasnya, jumlah UTXO, mempool, mode |
 | `getnetwork` | | Peer, status sinkronisasi, peringatan kesehatan |
+| `getmonitor` | `since` (milidetik Unix) | Tinggi, ujung, umur proses, memori, dan waktu kedatangan blok setelah `since` |
 | `addpeer` | `address` | Sambungkan ke `IP:PORT` |
 | `getblockhash` | `height` | Hash di rantai aktif |
 | `getheader` | `hash` | Header, status aktif, konfirmasi |
