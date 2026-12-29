@@ -7,6 +7,7 @@ use uang_consensus::{difficulty::relative_difficulty, subsidy::block_subsidy};
 use uang_core::merkle::{merkle_proof, ProofStep};
 use uang_core::{Block, BlockHeader, Decode, Encode, Hash256, OutPoint, Transaction, TxOut};
 use uang_crypto::{address::Hrp, hex, Address};
+use uang_network::events::{now_ms, EventKind};
 use uang_network::Network;
 use uang_node::chain_manager::Accepted;
 
@@ -105,6 +106,33 @@ pub fn call(net: &Network, method: &str, params: &Value, quit: &AtomicBool) -> R
                     "bytes_out": x.bytes_out,
                     "seconds": x.connected.as_secs(),
                 })).collect::<Vec<_>>(),
+            }))
+        }
+        // Bahan pemantauan jaringan: tanpa alamat peer, jadi aman ditampilkan untuk umum.
+        "getmonitor" => {
+            let since = p.0.get("since").and_then(Value::as_u64).unwrap_or(0);
+            let (genesis, tip, height) = net.with_node(|n| (n.chain.params().genesis_hash, n.chain.tip().0, n.chain.height()));
+            let events: Vec<_> = net
+                .events(since, 2000)
+                .iter()
+                .map(|e| {
+                    let depth = match e.kind {
+                        EventKind::Tip { depth } => json!(depth),
+                        EventKind::Side => Value::Null,
+                    };
+                    json!({ "ms": e.ms, "height": e.height, "hash": e.hash.to_string(), "local": e.local, "depth": depth })
+                })
+                .collect();
+            Ok(json!({
+                "genesis": genesis.to_string(),
+                "now_ms": now_ms(),
+                "uptime": net.uptime().as_secs(),
+                "memory_kb": memory_kb(),
+                "height": height,
+                "tip": tip.to_string(),
+                "peers": net.health().peers.len(),
+                "syncing": net.is_syncing(),
+                "events": events,
             }))
         }
         "addpeer" => {
@@ -298,6 +326,11 @@ fn prevouts(net: &Network, v: &mut Value, hrp: Hrp) -> Result<(), RpcError> {
         }
     }
     Ok(())
+}
+/// Memori yang dipakai proses ini; hanya diketahui di Linux.
+fn memory_kb() -> Option<u64> {
+    let s = std::fs::read_to_string("/proc/self/status").ok()?;
+    s.lines().find_map(|l| l.strip_prefix("VmRSS:"))?.split_whitespace().next()?.parse().ok()
 }
 fn core_hex(t: &Transaction) -> Value {
     let mut o = vec![];

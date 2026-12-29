@@ -29,7 +29,7 @@ impl Site {
         let net = Arc::new(Network::start(node, NetConfig { discover: false, ..NetConfig::default() }).unwrap());
         let rpc = Some(RpcServer::start(net.clone(), "127.0.0.1:0".parse().unwrap(), &dir.0).unwrap());
         let client = Client::from_data_dir(&dir.0).unwrap();
-        let web = Explorer::start(params(), &dir.0, "127.0.0.1:0".parse().unwrap()).unwrap();
+        let web = Explorer::start(params(), &dir.0, "127.0.0.1:0".parse().unwrap(), None).unwrap();
         Self { web, rpc, net, client, dir }
     }
     fn raw(&self, req: &str) -> String {
@@ -245,7 +245,7 @@ fn menolak_node_yang_bukan_arsip() {
     let dir = TempDir::new();
     let net = Arc::new(Network::start(Node::open(params(), &dir.0).unwrap(), NetConfig { discover: false, ..NetConfig::default() }).unwrap());
     let _rpc = RpcServer::start(net, "127.0.0.1:0".parse().unwrap(), &dir.0).unwrap();
-    assert!(Explorer::start(params(), &dir.0, "127.0.0.1:0".parse().unwrap()).is_err_and(|e| e.contains("--archive")));
+    assert!(Explorer::start(params(), &dir.0, "127.0.0.1:0".parse().unwrap(), None).is_err_and(|e| e.contains("--archive")));
 }
 
 /// Skrip pemeriksa dijalankan dengan Node.js bila ada; dilewati dengan pesan bila tidak.

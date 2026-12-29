@@ -13,10 +13,10 @@ workspace = true
 uang-crypto.workspace = true
 uang-core.workspace = true
 uang-consensus.workspace = true
+uang-network.workspace = true
 uang-rpc.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-uang-network.workspace = true
 uang-node.workspace = true
 uang-tests.workspace = true

@@ -1,5 +1,6 @@
 //! Server HTTP hanya-baca.
 
+use crate::monitor::{Monitor, Watch};
 use crate::pages::{self, Page};
 use std::collections::HashMap;
 use std::io::{self, Write};
@@ -28,21 +29,23 @@ pub struct Explorer {
 struct Shared {
     node: PathBuf,
     params: ChainParams,
+    monitor: Option<Arc<Monitor>>,
     open: Mutex<HashMap<IpAddr, usize>>,
 }
 
 impl Explorer {
     /// `node` adalah direktori data `uang-node` yang sedang berjalan.
-    pub fn start(params: ChainParams, node: &Path, listen: SocketAddr) -> Result<Self, String> {
+    pub fn start(params: ChainParams, node: &Path, listen: SocketAddr, watch: Option<Watch>) -> Result<Self, String> {
         let info = Client::for_chain(node, &params.genesis_hash)?.call("getinfo", serde_json::Value::Null).map_err(|e| e.message)?;
         if info["mode"] != "arsip" {
             return Err("explorer butuh node arsip; jalankan uang-node run --archive".into());
         }
+        let monitor = watch.map(|w| Monitor::start(w, node, params.genesis_hash)).transpose().map_err(|e| format!("data pantauan: {e}"))?;
         let l = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
         l.set_nonblocking(true).map_err(|e| e.to_string())?;
         let addr = l.local_addr().map_err(|e| e.to_string())?;
         let stop = Arc::new(AtomicBool::new(false));
-        let shared = Arc::new(Shared { node: node.into(), params, open: Mutex::default() });
+        let shared = Arc::new(Shared { node: node.into(), params, monitor, open: Mutex::default() });
         let s = stop.clone();
         let thread = Some(std::thread::spawn(move || accept(&l, &shared, &s)));
         Ok(Self { addr, stop, thread })
@@ -120,6 +123,6 @@ fn serve(mut s: TcpStream, shared: &Shared) -> io::Result<()> {
         return respond(&mut s, &pages::problem("405 Method Not Allowed", "Explorer hanya bisa dibaca."), false);
     }
     // Token dibaca setiap kali, karena node membuat yang baru setiap dijalankan ulang.
-    let page = pages::route(&shared.params, target, || Client::from_data_dir(&shared.node));
+    let page = pages::route(&shared.params, shared.monitor.as_deref(), target, || Client::from_data_dir(&shared.node));
     respond(&mut s, &page, method == "HEAD")
 }

@@ -9,6 +9,7 @@
 //! Urutan kunci: `peer.sync` -> `node` -> `downloads`. Kunci lain tidak pernah dipegang bersamaan.
 
 use crate::peer::Peer;
+use crate::events::{now_ms, Event, EventKind};
 use crate::protocol::{Message, Service, PRUNED_RANGE, MAX_GET_BLOCKS, MAX_GET_TX, MAX_HEADERS, MAX_TXIDS};
 use crate::{unix_now, Server};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -289,6 +290,16 @@ impl Server {
 
     /// Dipanggil setelah blok diterima dari mana pun, termasuk penambang lokal.
     pub(crate) fn after_accept(&self, header: &BlockHeader, r: &Accepted, from: Option<u64>) {
+        let kind = match r {
+            Accepted::Active { reorg_depth, .. } => Some(EventKind::Tip { depth: *reorg_depth }),
+            Accepted::SideChain => Some(EventKind::Side),
+            _ => None,
+        };
+        // Blok lama dari sinkronisasi awal bukan ukuran propagasi.
+        if let Some(kind) = kind.filter(|_| header.timestamp + 7200 >= unix_now()) {
+            let e = Event { ms: now_ms(), kind, height: header.height, hash: header.hash(), local: from.is_none() };
+            self.events.lock().unwrap().push(e);
+        }
         match r {
             Accepted::Active { reorg_depth, .. } => {
                 self.tip_changed();

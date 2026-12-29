@@ -6,6 +6,8 @@ use uang_core::{Hash256, COIN};
 use uang_crypto::Address;
 use uang_rpc::{CallError, Client};
 
+use crate::monitor::Monitor;
+
 const CSS: &str = include_str!("../../../apps/explorer/gaya.css");
 const JS: &str = include_str!("../../../apps/explorer/periksa.js");
 const ICON: &str = include_str!("../../../apps/explorer/ikon.svg");
@@ -42,7 +44,7 @@ pub fn busy() -> Page {
     problem("503 Service Unavailable", "Terlalu banyak pengunjung saat ini. Coba lagi sebentar.")
 }
 
-pub fn route(p: &ChainParams, target: &str, client: impl Fn() -> Result<Client, String>) -> Page {
+pub fn route(p: &ChainParams, m: Option<&Monitor>, target: &str, client: impl Fn() -> Result<Client, String>) -> Page {
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     match path {
         "/gaya.css" => return file("text/css; charset=utf-8", CSS),
@@ -56,7 +58,7 @@ pub fn route(p: &ChainParams, target: &str, client: impl Fn() -> Result<Client, 
     };
     let parts: Vec<_> = path.trim_matches('/').split('/').collect();
     let r = match parts[..] {
-        [""] => home(p, &c),
+        [""] => home(p, &c, m.is_some()),
         ["blok"] => blocks(&c, param(query, "dari")),
         ["blok", id] => block(p, &c, id, param(query, "hal")),
         ["tx", id] => transaction(p, &c, id, param(query, "hal")),
@@ -64,6 +66,8 @@ pub fn route(p: &ChainParams, target: &str, client: impl Fn() -> Result<Client, 
         ["alamat", a] => address(p, &c, a, param(query, "hal")),
         ["mempool"] => mempool(&c, param(query, "hal")),
         ["suplai"] => supply(p, &c),
+        ["pantau.json"] => monitor_json(&c, query),
+        ["jaringan"] => m.map_or(Err(Fail::Missing("Pemantauan jaringan tidak aktif di explorer ini.")), |m| Ok(network(m))),
         ["cari"] => search(p, &c, query),
         _ => Err(Fail::Missing("Halaman ini tidak ada.")),
     };
@@ -267,7 +271,7 @@ fn rhythm(blocks: &[Value], target: u64) -> String {
     )
 }
 
-fn home(p: &ChainParams, c: &Client) -> Html {
+fn home(p: &ChainParams, c: &Client, watching: bool) -> Html {
     let i = c.call("getinfo", Value::Null)?;
     let n = c.call("getnetwork", Value::Null)?;
     let list = c.call("listblocks", json!({ "count": 41 }))?;
@@ -290,7 +294,7 @@ fn home(p: &ChainParams, c: &Client) -> Html {
             ("Difficulty", format!("{:.2}", i["difficulty"].as_f64().unwrap_or(0.0)).replace('.', ",")),
             ("Menunggu di mempool", format!("<a href=\"/mempool\">{} transaksi</a>", thousands(int(&i["mempool"])))),
             ("Koin belum dibelanjakan", thousands(int(&i["utxo_count"]))),
-            ("Peer node ini", thousands(len(&n["peers"]))),
+            ("Peer node ini", format!("{}{}", thousands(len(&n["peers"])), if watching { ", <a href=\"/jaringan\">pantau jaringan</a>" } else { "" })),
         ]),
         table(&BLOCK_HEAD, &rows, "")
     );
@@ -527,6 +531,53 @@ fn search(p: &ChainParams, c: &Client, query: &str) -> Html {
         }
     }
     Err(Fail::Missing("Tidak ditemukan. Masukkan tinggi blok, hash blok, id transaksi, atau alamat lengkap."))
+}
+
+/// Keadaan node ini untuk pemantau di komputer lain.
+fn monitor_json(c: &Client, query: &str) -> Html {
+    let since: u64 = raw_param(query, "sejak").and_then(|s| s.parse().ok()).unwrap_or(0);
+    let v = c.call("getmonitor", json!({ "since": since }))?;
+    Ok(Page { status: "200 OK", kind: "application/json", body: v.to_string(), location: None, fixed: false })
+}
+
+fn network(m: &Monitor) -> Page {
+    let r = m.report();
+    let ms = |v: Option<u64>| v.map_or("belum ada".into(), |v| if v < 10_000 { format!("{} ms", thousands(v)) } else { format!("{} detik", thousands(v / 1000)) });
+    let percent = |a: u64, b: u64| if b == 0 { "–".into() } else { format!("{:.2}%", a as f64 * 100.0 / b as f64).replace('.', ",") };
+    let up = r.nodes.iter().filter(|n| n.up).count();
+    let rows: Vec<_> = r
+        .nodes
+        .iter()
+        .map(|n| {
+            let state = if !n.up {
+                format!("<strong class=\"keluar\">Mati</strong>, terakhir {}", time(n.last_ok_ms / 1000))
+            } else if n.clock_off_ms.abs() > 1000 {
+                format!("<strong class=\"keluar\">Jam meleset {} ms</strong>", n.clock_off_ms)
+            } else if n.agrees {
+                "<span class=\"masuk\">Sehat</span>".into()
+            } else {
+                "<strong class=\"keluar\">Berbeda ujung</strong>".into()
+            };
+            vec![esc(&n.name), state, thousands(n.height.into()), duration(n.uptime), percent(n.ok, n.samples), n.restarts.to_string(), n.memory_kb.map_or("–".into(), |k| format!("{} MB", thousands(k / 1024)))]
+        })
+        .collect();
+    let depths: Vec<_> = r.reorgs.iter().map(|(d, n)| vec![format!("{d} blok"), thousands(*n)]).collect();
+    let title = format!("{up} dari {} node menyala", r.nodes.len());
+    let body = format!(
+        "<h1>{title}</h1>{}<h2>Node</h2>{}<h2>Reorganisasi</h2>{}<p class=\"catatan\">Diukur setiap menit sejak {}. Waktu sebar dihitung dari node pertama yang memiliki blok sampai node lain selesai memvalidasinya, menurut jam masing-masing node. Pastikan jam semua node disinkronkan.</p>",
+        facts(&[
+            ("Waktu sebar blok, tengah", ms(r.delay(50))),
+            ("90% lebih cepat dari", ms(r.delay(90))),
+            ("99% lebih cepat dari", ms(r.delay(99))),
+            ("Blok terukur", thousands(r.blocks)),
+            ("Rata-rata jarak blok", r.interval.map_or("belum ada".into(), duration)),
+            ("Blok yang kalah", format!("{} ({})", thousands(r.stale), percent(r.stale, r.blocks + r.stale))),
+        ]),
+        table(&["Node", "Keadaan", "Tinggi", "Menyala", "Terjangkau", "Berhenti", "Memori"], &rows, "Belum ada node yang terpantau."),
+        table(&["Kedalaman", "Kejadian"], &depths, "Belum pernah terjadi."),
+        time(r.since_ms / 1000),
+    );
+    page("", &title, &body)
 }
 
 #[cfg(test)]

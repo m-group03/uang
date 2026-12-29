@@ -1,5 +1,6 @@
 //! Jaringan P2P UANG: sambungan langsung antar node tanpa server pusat.
 
+pub mod events;
 pub mod cli;
 pub mod discovery;
 pub mod peer;
@@ -9,6 +10,7 @@ pub mod transport;
 
 use discovery::{ip_group, random_u64, AddressBook};
 use peer::{Peer, TokenBucket};
+use events::{Event, EventLog};
 use protocol::{Hello, Message, PeerAddr, Service, MAX_ADDRS, PROTOCOL_VERSION};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -68,6 +70,8 @@ pub struct NetConfig {
     pub feeler_interval: Duration,
     pub ban_time: Duration,
     pub verbose: bool,
+    /// Catatan waktu kedatangan blok; `None` = hanya di memori.
+    pub event_file: Option<PathBuf>,
 }
 
 impl Default for NetConfig {
@@ -95,6 +99,7 @@ impl Default for NetConfig {
             feeler_interval: Duration::from_secs(120),
             ban_time: Duration::from_secs(24 * 3600),
             verbose: false,
+            event_file: None,
         }
     }
 }
@@ -112,6 +117,8 @@ pub struct Server {
     /// Transaksi yang dikirim dari node ini, dan berapa peer yang terbukti menyimpannya.
     pub(crate) local_txs: Mutex<HashMap<Hash256, u32>>,
     pub(crate) last_tip: Mutex<Instant>,
+    pub(crate) events: Mutex<EventLog>,
+    started: Instant,
     /// Alamat yang sedang disambung.
     dialing: Mutex<HashSet<SocketAddr>>,
     /// IP yang sedang berjabat tangan.
@@ -207,6 +214,8 @@ impl Network {
             tip_sequence: AtomicU64::new(0),
             local_txs: Mutex::default(),
             last_tip: Mutex::new(Instant::now()),
+            events: Mutex::new(EventLog::open(cfg.event_file.as_ref())?),
+            started: Instant::now(),
             dialing: Mutex::default(),
             handshakes: Mutex::default(),
             next_id: AtomicU64::new(1),
@@ -235,6 +244,14 @@ impl Network {
     }
     pub fn is_running(&self) -> bool {
         !self.server.stop.load(Relaxed)
+    }
+    /// Lama proses ini berjalan.
+    pub fn uptime(&self) -> Duration {
+        self.server.started.elapsed()
+    }
+    /// Kejadian rantai setelah `since` (milidetik Unix), dari yang terlama.
+    pub fn events(&self, since: u64, max: usize) -> Vec<Event> {
+        self.server.events.lock().unwrap().since(since, max)
     }
     /// Naik setiap kali ujung rantai berubah; dipakai penambang untuk mengganti templat.
     pub fn tip_sequence(&self) -> u64 {

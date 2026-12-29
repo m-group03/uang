@@ -85,7 +85,7 @@ fn node(params: ChainParams, data: PathBuf, mut a: Vec<String>) -> Res<()> {
     }
     let (reindex, no_rpc, quiet) = (cli::flag(&mut a, "--reindex"), cli::flag(&mut a, "--no-rpc"), cli::flag(&mut a, "--quiet"));
     let rpc = cli::take(&mut a, "--rpc-listen")?.map_or(Ok(([127, 0, 0, 1], DEFAULT_PORT).into()), |s| s.parse())?;
-    let cfg = NetConfig { bootstrap_only, verbose: !quiet, ..cli::net_config(&mut a, &data)? };
+    let cfg = NetConfig { event_file: Some(data.join("kejadian.csv")), bootstrap_only, verbose: !quiet, ..cli::net_config(&mut a, &data)? };
     done(&a)?;
 
     let term = Arc::new(AtomicBool::new(false));
