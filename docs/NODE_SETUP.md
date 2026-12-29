@@ -1,6 +1,6 @@
 # Menjalankan UANG
 
-Yang tersedia adalah **devnet**: penambang dan node P2P yang bisa saling tersambung. Belum ada bootstrap publik, RPC, atau wallet (Tahap 6 dan 7).
+Yang tersedia adalah **devnet**: penambang dan node P2P yang bisa saling tersambung. Tersedia juga wallet baris perintah. Belum ada bootstrap publik atau RPC (Tahap 7).
 
 ## Kebutuhan
 
@@ -41,6 +41,31 @@ Di komputer lain, node biasa atau penambang:
 - Penambang menyinkronkan rantai lebih dulu dan mengganti pekerjaannya begitu blok baru datang.
 - `peers.dat` di direktori data menyimpan alamat yang dikenal. Aman dihapus.
 - Uji sejauh ini dilakukan di satu mesin, belum lewat internet.
+
+## Wallet
+
+```sh
+./target/release/uang-wallet create --wallet dompet
+./target/release/uang-wallet balance --wallet dompet --private --peer 192.168.1.10:17650
+./target/release/uang-wallet receive --wallet dompet --private --peer 192.168.1.10:17650
+./target/release/uang-wallet send --wallet dompet --to duang1... --amount 1.5 --private --peer 192.168.1.10:17650
+```
+
+- Tulis frasa 24 kata di kertas. Itu satu-satunya cadangan yang diperlukan, dan siapa pun yang memilikinya menguasai dana.
+- Untuk menambang ke wallet, pakai alamat dari `receive` sebagai `--address` penambang.
+- `--amount semua` ke alamat sendiri menggabungkan koin kecil. Satu transaksi memuat sekitar 18 koin.
+- Hadiah mining baru bisa dipakai setelah 100 blok.
+
+**Tanda tangan offline.** Bangun `cargo build --release -p uang-wallet --no-default-features` untuk komputer yang tidak pernah online, lalu buat wallet di sana. Salin hanya `dompet.alamat` ke komputer online.
+
+```sh
+# online
+uang-wallet prepare --wallet dompet --to duang1... --amount 1.5 --out kirim.txt --peer ...
+# offline
+uang-wallet sign --wallet dompet --in kirim.txt --out jadi.txt
+# online
+uang-wallet broadcast --in jadi.txt --peer ...
+```
 
 ## Memeriksa hasil build
 

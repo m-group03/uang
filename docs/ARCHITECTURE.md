@@ -12,7 +12,7 @@ uang-crypto      tanda tangan, hash, kunci, alamat          (ada)
                        ├─ uang-network  P2P                   (ada)
                        ├─ uang-rpc      API                   (Tahap 7)
                        └─ uang-explorer                       (Tahap 8)
-uang-wallet      hanya bergantung pada crypto dan core        (Tahap 6)
+uang-wallet      hanya bergantung pada crypto dan core        (ada)
 ```
 
 Aturan: `uang-consensus` bebas I/O dan deterministik; `unsafe` dilarang di seluruh workspace; blok yang ditolak tidak boleh mengubah state (diuji).
@@ -36,9 +36,23 @@ Dua thread per peer dengan TCP biasa, tanpa runtime async: lebih sedikit depende
 
 Ditunda: blok ringkas. Tanda tangan ML-DSA membuat blok penuh sampai 2 MB dikirim utuh; manfaatnya diukur dulu di devnet Tahap 9.
 
-## Tahap 6: wallet
+## Wallet (`uang-wallet`)
 
-Kunci tidak pernah meninggalkan perangkat. Seed dienkripsi dengan Argon2id dan AEAD. Alur offline: buat transaksi di perangkat online, tanda tangani di perangkat offline, siarkan lagi. Dukungan hardware wallet bergantung pada perangkat yang mendukung ML-DSA; UANG hanya dapat menyediakan protokolnya.
+| Berkas | Isi |
+|---|---|
+| `keystore.rs` | Seed terenkripsi: Argon2id (128 MiB, 3 putaran) + ChaCha20-Poly1305 |
+| `mnemonic.rs` | Frasa 24 kata: daftar BIP-39, checksum khusus UANG |
+| `watch.rs` | Daftar alamat tanpa rahasia |
+| `ledger.rs` | Saldo dan riwayat dari blok yang divalidasi node sendiri |
+| `builder.rs` | Pemilihan koin, biaya, kembalian, transaksi belum bertanda tangan |
+| `files.rs` | Berkas pemindah transaksi antar perangkat |
+| `online.rs` | Perintah jaringan; tidak ikut dibangun dengan `--no-default-features` |
+
+ML-DSA dan SLH-DSA tidak mengenal turunan kunci publik seperti xpub Bitcoin. Karena itu 200 alamat dibuat di muka, dan perangkat online hanya memegang daftarnya. Akibatnya, alamat bisa habis dan harus ditambah dengan `extend` di perangkat yang memegang seed.
+
+Perintah jaringan menjalankan node penuh sendiri. Lebih lambat daripada bertanya ke server, tetapi tidak ada pihak yang mengetahui alamat pengguna atau bisa memalsukan saldo. Tahap 7 menambahkan RPC agar wallet dapat memakai node lokal yang sudah berjalan.
+
+Dukungan hardware wallet bergantung pada perangkat yang mendukung ML-DSA; berkas `prepare` dan `sign` adalah protokol yang dapat mereka pakai.
 
 ## Tahap 7 dan 8
 

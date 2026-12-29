@@ -30,7 +30,11 @@ Tahap berikutnya baru dimulai setelah semua kriteria tahap sebelumnya terpenuhi.
 - [x] Uji racun buku alamat (eclipse), batas Sybil, dan banjir pesan
 - [ ] Uji antar komputer lewat internet (dilakukan di Tahap 9; sejauh ini semua uji berjalan di satu mesin)
 
-**6. Wallet**: buat, terima, kirim, cadangkan, pulihkan; tanda tangan offline ujung ke ujung; seed terenkripsi.
+**6. Wallet** (baris perintah; aplikasi grafis menyusul di atas RPC Tahap 7)
+- [x] Buat, terima, kirim, cadangkan, dan pulihkan; diuji melawan node dan jaringan sebenarnya
+- [x] Tanda tangan offline ujung ke ujung dengan biner tanpa kode jaringan
+- [x] Seed terenkripsi; vektor Argon2id RFC 9106 lulus; setiap byte berkas yang dirusak terdeteksi
+- [x] Penanda tangan menolak kembalian palsu, biaya berlebihan, dan nilai input palsu dari perangkat online
 
 **7. Full node**: daemon stabil 7 hari; restart cepat dengan UTXO di disk; RPC terdokumentasi.
 

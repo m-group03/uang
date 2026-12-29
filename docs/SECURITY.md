@@ -30,7 +30,9 @@ UANG memakai kriptografi yang **dirancang** tahan komputer kuantum. Itu bukan kl
 | Rantai murah atau blok ditahan | Isi blok hanya diunduh setelah kerjanya terbukti lebih besar; unduhan macet dialihkan | |
 | Penyadapan antar node | Kanal hibrida ML-KEM-768 + X25519, ChaCha20-Poly1305 | **Identitas peer tidak diautentikasi**: penyerang aktif di jalur bisa menjadi perantara. Ia tidak bisa memalsukan blok atau transaksi. Asal transaksi masih bisa ditebak pengamat yang tersambung ke banyak node |
 | Partisi jaringan | Pulih sendiri ke rantai dengan kerja terbesar | Partisi lebih dari 720 blok (sekitar sehari) ditahan sampai operator menyetujui |
-| Pencurian seed | Dihapus dari memori saat drop, tidak muncul di log | `keygen` menyimpan seed **tanpa enkripsi**; hanya untuk devnet sampai Tahap 6 |
+| Pencurian seed | Seed terenkripsi Argon2id; dihapus dari memori saat drop; tidak pernah dikirim ke mana pun; tanda tangan offline | Malware di komputer yang membuka wallet tetap bisa mencurinya. `uang-miner keygen` menyimpan seed **tanpa enkripsi**; pakai alamat dari `uang-wallet` |
+| Perangkat online menipu penanda tangan | Kunci input dan kembalian diturunkan ulang; nilai input ikut ditandatangani; batas biaya | Pengguna tetap harus mencocokkan alamat tujuan di layar perangkat offline |
+| Daftar alamat diganti | `uang-wallet verify` | Tidak diperiksa otomatis saat `receive` |
 
 ## Library kriptografi
 
@@ -42,7 +44,7 @@ Tidak ada implementasi Rust murni untuk ML-DSA yang kami temukan sudah diaudit s
 | ml-dsa 0.1.3 (RustCrypto) | README-nya menyatakan belum pernah diaudit |
 | libcrux-ml-dsa 0.0.13 | Sebagian terverifikasi formal, tetapi pernah menerima tanda tangan yang harus ditolak (RUSTSEC-2026-0077, -0125) |
 
-Kanal antar node memakai fips203 0.5.0 (lulus 80 vektor NIST ML-KEM-768, belum diaudit), x25519-dalek 3, dan chacha20poly1305 0.10.1. Cacat di sini membuka isi lalu lintas, bukan dana.
+Kanal antar node memakai fips203 0.5.0 (lulus 80 vektor NIST ML-KEM-768, belum diaudit), x25519-dalek 3, dan chacha20poly1305 0.10.1. Cacat di sini membuka isi lalu lintas, bukan dana. Wallet memakai argon2 0.6.0 (RustCrypto, lulus vektor RFC 9106, belum diaudit).
 
 **Pelajaran penting:** bug verifikasi seperti itu bukan sekadar risiko pemalsuan. Bila dua versi library memberi putusan berbeda, jaringan terbelah. Karena itu:
 

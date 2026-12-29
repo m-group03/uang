@@ -371,11 +371,19 @@ impl Server {
             let t = self.node.lock().unwrap().mempool.get(h).cloned();
             if let Some(t) = t {
                 peer.reply(&Message::Tx(Box::new(t)));
+                // Peer memproses pesan berurutan, jadi permintaan ini dijawab hanya bila ia menerimanya.
+                if self.local_txs.lock().unwrap().contains_key(h) {
+                    peer.broadcast(&Message::GetTx(vec![*h]));
+                }
             }
         }
     }
     pub(crate) fn on_tx(&self, peer: &Arc<Peer>, tx: Transaction) {
         let id = tx.txid();
+        if let Some(n) = self.local_txs.lock().unwrap().get_mut(&id) {
+            *n += 1;
+            return;
+        }
         {
             let mut d = self.downloads.lock().unwrap();
             if d.txs.get(&id).is_none_or(|(p, _)| *p != peer.id) {

@@ -1,0 +1,28 @@
+[package]
+name = "uang-wallet"
+description = "Wallet UANG"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Tanpa fitur `online`, biner tidak memuat satu baris pun kode jaringan:
+#   cargo build --release -p uang-wallet --no-default-features
+[features]
+default = ["online"]
+online = ["dep:uang-node", "dep:uang-network"]
+
+[lints]
+workspace = true
+
+[dependencies]
+uang-crypto.workspace = true
+uang-core.workspace = true
+uang-consensus.workspace = true
+uang-node = { workspace = true, optional = true }
+uang-network = { workspace = true, optional = true }
+argon2.workspace = true
+chacha20poly1305.workspace = true
+getrandom.workspace = true
+rpassword = "8"
+zeroize.workspace = true

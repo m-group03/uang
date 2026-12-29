@@ -103,31 +103,6 @@ fn keygen(p: &ChainParams, out: &Path, alg: SigAlg) -> Res<()> {
     Ok(())
 }
 
-/// Tunggu peer pertama dan sinkronisasi awal, supaya tidak menambang di rantai usang.
-fn wait_for_sync(net: &Network) {
-    println!("Mencari peer...");
-    let start = Instant::now();
-    while net.health().peers.is_empty() {
-        if start.elapsed() > Duration::from_secs(30) {
-            println!("Belum ada peer; menambang sendirian sambil terus mencari.");
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    let mut quiet = Instant::now();
-    let mut shown = Instant::now();
-    while quiet.elapsed() < Duration::from_secs(3) {
-        if net.is_syncing() {
-            quiet = Instant::now();
-        }
-        if shown.elapsed() > Duration::from_secs(5) {
-            shown = Instant::now();
-            println!("Sinkronisasi: tinggi {}", net.with_node(|n| n.chain.height()));
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}
-
 fn mine(p: ChainParams, data: &Path, addr: Address, blocks: Option<u32>, threads: usize, cfg: NetConfig) -> Res<()> {
     let node = Node::open(p.clone(), data)?;
     println!("Jaringan {}, tinggi {}, {threads} thread, {} MiB per thread", p.name, node.chain.height(), p.pow.memory_bytes() >> 20);
@@ -138,7 +113,10 @@ fn mine(p: ChainParams, data: &Path, addr: Address, blocks: Option<u32>, threads
         println!("Mendengarkan di {l}");
     }
     if !cfg.peers.is_empty() || !cfg.seeds.is_empty() {
-        wait_for_sync(&net);
+        println!("Mencari peer dan menyinkronkan rantai...");
+        if !net.wait_synced(Duration::from_secs(30), |h| println!("Sinkronisasi: tinggi {h}")) {
+            println!("Belum ada peer; menambang sendirian sambil terus mencari.");
+        }
     }
     let (hashes, start) = (AtomicU64::new(0), Instant::now());
     let mut found = 0;

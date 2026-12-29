@@ -106,6 +106,8 @@ pub struct Server {
     pub(crate) downloads: Mutex<Downloads>,
     pub(crate) stop: AtomicBool,
     pub(crate) tip_sequence: AtomicU64,
+    /// Transaksi yang dikirim dari node ini, dan berapa peer yang terbukti menyimpannya.
+    pub(crate) local_txs: Mutex<HashMap<Hash256, u32>>,
     pub(crate) last_tip: Mutex<Instant>,
     /// Alamat yang sedang disambung.
     dialing: Mutex<HashSet<SocketAddr>>,
@@ -200,6 +202,7 @@ impl Network {
             downloads: Mutex::default(),
             stop: AtomicBool::new(false),
             tip_sequence: AtomicU64::new(0),
+            local_txs: Mutex::default(),
             last_tip: Mutex::new(Instant::now()),
             dialing: Mutex::default(),
             handshakes: Mutex::default(),
@@ -254,8 +257,36 @@ impl Network {
     }
     pub fn submit_transaction(&self, tx: Transaction) -> Result<Hash256, MempoolError> {
         let id = self.server.node.lock().unwrap().submit_transaction(tx)?;
+        self.server.local_txs.lock().unwrap().insert(id, 0);
         self.server.queue_tx(id, None);
         Ok(id)
+    }
+    /// Banyaknya peer yang menerima transaksi kita ke mempoolnya. Dibuktikan dengan meminta
+    /// transaksi itu kembali setelah dikirim; peer yang menolaknya tidak akan menjawab.
+    pub fn accepted_by_peers(&self, id: &Hash256) -> u32 {
+        self.server.local_txs.lock().unwrap().get(id).copied().unwrap_or(0)
+    }
+    /// Tunggu peer pertama, lalu sampai sinkronisasi tenang. `false` bila tidak ada peer sampai `limit`.
+    pub fn wait_synced(&self, limit: Duration, mut progress: impl FnMut(u32)) -> bool {
+        let start = Instant::now();
+        while self.server.peers().is_empty() {
+            if start.elapsed() > limit {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let (mut quiet, mut shown) = (Instant::now(), Instant::now());
+        while quiet.elapsed() < Duration::from_secs(3) {
+            if self.is_syncing() {
+                quiet = Instant::now();
+            }
+            if shown.elapsed() > Duration::from_secs(5) {
+                shown = Instant::now();
+                progress(self.with_node(|n| n.chain.height()));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        true
     }
     /// Sambungkan ke satu alamat sekarang juga.
     pub fn connect(&self, addr: SocketAddr) {

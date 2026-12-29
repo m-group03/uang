@@ -198,3 +198,11 @@ Bukan bagian konsensus: dua node dengan versi protokol berbeda tetap berada di r
 **Batas laju.** 50 pesan per detik dengan simpanan 1000. Kelebihan tidak dibuang; pembacaan melambat sehingga pengirim tertahan sendiri. Alamat: 260 di awal, lalu 1 per 10 detik.
 
 **Buku alamat.** Tabel baru 256 × 64, tabel teruji 64 × 64. Posisi berasal dari hash berkunci rahasia atas kelompok jaringan (/16 IPv4, /32 IPv6). Satu kelompok sumber mencapai paling banyak 32 keranjang baru. Alamat sehat tidak digusur. Sambungan: 8 keluar dari kelompok berbeda, 64 masuk (3 per IP, 12 per kelompok), 2 jangkar disimpan antar restart, uji alamat acak tiap 2 menit, dan ganti satu peer bila tidak ada blok selama 40 menit.
+
+## 10. Wallet
+
+Bukan konsensus, tetapi harus sama antar implementasi agar cadangan bisa dipindahkan.
+
+- **Kunci:** `SHAKE256("UANG/derive/v1", seed ‖ id_algoritma ‖ akun u32 ‖ indeks u32)`. Akun 0 menerima, akun 1 kembalian.
+- **Frasa:** seed 256 bit ‖ byte pertama `H("UANG/mnemonic/v1", seed)`, dibagi menjadi 24 kelompok 11 bit, dari bit paling berarti, ke daftar kata Inggris BIP-39.
+- **Berkas:** `"UANGWLT1"` ‖ hash genesis ‖ m KiB, t, p (u32 LE) ‖ salt 16 ‖ nonce 12 ‖ ChaCha20-Poly1305(seed). Kunci dari Argon2id versi 0x13; semua byte sebelum seed terautentikasi.

@@ -8,6 +8,7 @@ members = [
     "crates/uang-node",
     "crates/uang-network",
     "crates/uang-miner",
+    "crates/uang-wallet",
     "tests",
 ]
 
@@ -27,6 +28,7 @@ fips203 = { version = "=0.5.0", default-features = false, features = ["default-r
 curve25519-dalek = { version = "5.1.1", default-features = false }
 x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
 chacha20poly1305 = { version = "0.10.1", default-features = false }
+argon2 = { version = "=0.6.0", default-features = false, features = ["alloc"] }
 sha3 = { version = "=0.10.9", default-features = false }
 keccak = { version = "=0.1.6", default-features = false }
 getrandom = "0.2"
@@ -37,6 +39,7 @@ uang-consensus = { path = "crates/uang-consensus" }
 uang-storage = { path = "crates/uang-storage" }
 uang-node = { path = "crates/uang-node" }
 uang-network = { path = "crates/uang-network" }
+uang-wallet = { path = "crates/uang-wallet" }
 uang-miner = { path = "crates/uang-miner" }
 
 [workspace.lints.rust]
