@@ -1,6 +1,7 @@
 //! Isi setiap metode RPC. Nilai uang selalu bilangan bulat dalam sen.
 
 use serde_json::{json, Map, Value};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 use uang_consensus::{difficulty::relative_difficulty, subsidy::block_subsidy};
 use uang_core::merkle::{merkle_proof, ProofStep};
@@ -51,8 +52,8 @@ impl Params<'_> {
     }
 }
 
-/// Jalankan satu metode. `stop` dipanggil untuk metode `stop`.
-pub fn call(net: &Network, method: &str, params: &Value, stop: &dyn Fn()) -> Res {
+/// Jalankan satu metode. `quit` menandai node sedang berhenti; dinaikkan oleh metode `stop`.
+pub fn call(net: &Network, method: &str, params: &Value, quit: &AtomicBool) -> Res {
     let empty = Map::new();
     let p = Params(match params {
         Value::Null => &empty,
@@ -229,7 +230,7 @@ pub fn call(net: &Network, method: &str, params: &Value, stop: &dyn Fn()) -> Res
             let end = Instant::now() + Duration::from_secs(p.num("seconds", Some(30))?.min(60).into());
             loop {
                 let now = net.with_node(|n| n.chain.tip().0);
-                if now != old || Instant::now() >= end || !net.is_running() {
+                if now != old || Instant::now() >= end || !net.is_running() || quit.load(SeqCst) {
                     return Ok(json!(now.to_string()));
                 }
                 std::thread::sleep(Duration::from_millis(50));
@@ -240,7 +241,7 @@ pub fn call(net: &Network, method: &str, params: &Value, stop: &dyn Fn()) -> Res
             Ok(json!(accepted(&net.approve_branch(&h)?)))
         }
         "stop" => {
-            stop();
+            quit.store(true, SeqCst);
             Ok(json!("node berhenti"))
         }
         _ => Err(RpcError { code: -32601, message: format!("metode tidak dikenal: {method}") }),

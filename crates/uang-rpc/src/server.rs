@@ -68,6 +68,8 @@ impl RpcServer {
     fn shutdown(&mut self) {
         let Some(t) = self.thread.take() else { return };
         self.shared.stop.store(true, SeqCst);
+        // Membangunkan `waittip` yang sedang menunggu.
+        self.shared.quit.store(true, SeqCst);
         let _ = t.join();
         let end = Instant::now() + Duration::from_secs(15);
         while Arc::strong_count(&self.shared) > 1 && Instant::now() < end {
@@ -211,8 +213,7 @@ fn serve(mut s: TcpStream, shared: &Shared, busy: bool) -> io::Result<()> {
     let Some(method) = q.get("method").and_then(Value::as_str) else {
         return respond(&mut s, "200 OK", &fail(id, -32600, "method wajib diisi"));
     };
-    let stop = || shared.quit.store(true, SeqCst);
-    let body = match api::call(&shared.net, method, q.get("params").unwrap_or(&Value::Null), &stop) {
+    let body = match api::call(&shared.net, method, q.get("params").unwrap_or(&Value::Null), &shared.quit) {
         Ok(v) => json!({ "jsonrpc": "2.0", "id": id, "result": v }),
         Err(e) => fail(id, e.code, &e.message),
     };

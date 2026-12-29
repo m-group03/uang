@@ -211,10 +211,16 @@ fn menunggu_ujung_baru_dan_berhenti() {
     assert_eq!(w.join().unwrap(), b.hash().to_string());
     assert!(t.elapsed() < Duration::from_secs(10));
     assert!(!r.server.as_ref().unwrap().quit_requested());
+    let (c, tip) = (r.client.clone(), json!(b.hash().to_string()));
+    let w = std::thread::spawn(move || c.call("waittip", json!({ "tip": tip, "seconds": 60 })));
+    std::thread::sleep(Duration::from_millis(200));
+    let t = Instant::now();
     r.ok("stop", Value::Null);
     let s = r.server.take().unwrap();
     assert!(s.quit_requested());
     s.stop();
+    w.join().unwrap().unwrap();
+    assert!(t.elapsed() < Duration::from_secs(2), "penunggu tidak boleh menahan penutupan");
     assert!(!r.dir.0.join(COOKIE).exists());
     assert!(r.client.call("getinfo", Value::Null).is_err());
 }
